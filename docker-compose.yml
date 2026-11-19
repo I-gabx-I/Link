@@ -99,6 +99,12 @@ services:
     networks:
       - internal_net
 
+  agent_weather:
+    build: ./agents/agent_weather
+    networks:
+      - internal_net
+      - public_net
+
 
 networks:
   public_net:

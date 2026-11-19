@@ -29,6 +29,7 @@ AGENT_URLS = {
     "ride_request": "http://agent_ride:8010",
     "store_search": "http://agent_store:8011",
     "document_extract": "http://agent_file:8005",
+    "weather_get": "http://agent_weather:8015",
 
 
 }

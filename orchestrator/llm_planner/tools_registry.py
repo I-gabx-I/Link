@@ -90,5 +90,9 @@ AVAILABLE_TOOLS = [
         "name": "camera_open",
         "description": "Abre la cámara del teléfono para tomar una foto. Úsala cuando pida abrir la cámara o tomar una foto. NO sirve para la linterna ni para leer lo que hay en una foto. No requiere params.",
     },
+    {
+        "name": "weather_get",
+        "description": "Dice el clima de hoy y mañana (temperatura y probabilidad de lluvia). Úsala cuando pregunte si va a llover, el clima, la temperatura o si hace frío o calor. Opcional: 'place' (el lugar, por ejemplo 'Antigua'; si no menciona lugar, no lo pongas).",
+    },
 
 ]
