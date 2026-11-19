@@ -117,6 +117,24 @@ def _call_gemini(user_message: str, system_prompt: str, as_json: bool = True,
     raise LLMUnavailable(str(last_error)) from last_error
 
 
+def _normalize_decision(parsed) -> dict:
+    """Deja la salida del LLM siempre como un dict con "tool" o "out_of_scope".
+
+    Si el usuario pide dos cosas a la vez, el LLM a veces devuelve una lista de acciones: se toma
+    la primera válida y se anota en "extra_actions" cuántas más venían. Todo lo que no se pueda
+    entender se devuelve como {"error": "llm_invalid"}.
+    """
+    candidates = parsed if isinstance(parsed, list) else [parsed]
+    valid = [d for d in candidates if isinstance(d, dict) and ("tool" in d or d.get("out_of_scope"))]
+    if not valid:
+        return {"error": "llm_invalid"}
+    decision = dict(valid[0])
+    if not isinstance(decision.get("params"), dict):
+        decision["params"] = {}
+    decision["extra_actions"] = len(valid) - 1
+    return decision
+
+
 def plan_action(user_message: str, available_tools: list[dict]) -> dict:
     system_prompt = _build_system_prompt(available_tools)
     from datetime import datetime, timezone
@@ -138,8 +156,11 @@ def plan_action(user_message: str, available_tools: list[dict]) -> dict:
     log_entry["raw_response"] = raw_text
 
     try:
-        decision = json.loads(raw_text)
-        log_entry["parsed_decision"] = decision
+        parsed = json.loads(raw_text)
+        log_entry["parsed_decision"] = parsed
+        decision = _normalize_decision(parsed)
+        if decision.get("error"):
+            log_entry["error"] = decision["error"]
         _save_log(log_entry)
         return decision
     except (json.JSONDecodeError, TypeError):

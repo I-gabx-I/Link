@@ -14,6 +14,7 @@ Branch: `p3-servicios`. Un commit local por tarea, **sin push**.
 | T6 Pedir comida por WhatsApp | Terminada y probada | `P3 T6` |
 | T7 Pantalla "Mis notas" | Terminada, compila; falta probar en teléfono | `P3 T7` |
 | T8 Fila "Cerrar sesión" | **Sin cambios: ya existía** (`CaregiverScreens.kt`, `SettingsScreen`, usa `onLogout`, está antes del texto final). Por eso no hay commit | — |
+| Fix: el planner devolvía una lista (500 en `/process`) | Corregido y probado (ver §8) | `P3 fix` |
 | T9 Robustez ante 503/UNAVAILABLE de Gemini | Terminada y probada (ver §8) | `P3 T9` |
 | T10 Voz nativa en la app | Terminada; compila, **sin probar en teléfono** (ver §8) | `P3 T10` |
 | Opcional T2: botón "Escuchar" (TTS) | Hecho dentro de T10 | `P3 T10` |
@@ -237,3 +238,27 @@ Todas contra `http://localhost:8000/app/message` y `/app/document` con `install_
 11. **Flujo escrito:** "Escribir una solicitud" → enviar algo → la tarjeta debe tener el botón "Escuchar" y leerlo; **no** debe leer solo.
 12. **Liberación:** mientras la respuesta se está leyendo, salir con "Volver"/atrás: debe callarse. Mandar la app a segundo plano mientras escucha: el micrófono debe cerrarse (el icono de micrófono del sistema desaparece).
 13. Teléfono sin servicio de voz (o emulador sin Google): HABLAR debe decir que no hay reconocimiento de voz y ofrecer escribir.
+
+### Fix — el planner devolvía una lista (`AttributeError: 'list' object has no attribute 'get'`)
+
+**Síntoma (visto en pruebas desde el teléfono):** en `/process`, `decision.get("error")` fallaba con `AttributeError` porque Gemini devolvió una **lista JSON** en vez de un objeto. Pasa cuando el mensaje pide dos cosas a la vez. El Orchestrator respondía 500 y la app mostraba "No pude comunicarme con el asistente".
+
+**Reproducción:** "guarda a Juan, su número es 5555 1234, y mándale por WhatsApp que hola". En los logs del planner (`/app/logs`) el `raw_response` real fue `[{"tool":"contact_add",…},{"tool":"whatsapp_send",…}]`.
+
+**Qué cambió y por qué**
+- `orchestrator/llm_planner/planner.py`: nueva `_normalize_decision`. Si la salida es una lista, toma el **primer elemento que sea un dict válido** (con `tool` u `out_of_scope`) y anota en `extra_actions` cuántas acciones válidas más venían. Si no hay ninguno, o la salida no es un dict/lista (texto, número, `null`), devuelve `{"error": "llm_invalid"}`. Además fuerza `params` a un dict (un `params: null` también habría roto `params.get`).
+- `orchestrator/main.py`:
+  - `/process`: si `decision` no es un dict o trae `llm_invalid`, responde `info` "No te entendí bien. ¿Me lo puedes decir de otra forma, una cosa a la vez?".
+  - Si venía más de una acción, ejecuta solo la primera y agrega al `reply`: "Hice lo primero que pediste; para lo demás, pídemelo de nuevo."
+  - La lógica de decidir/ejecutar pasó a `_handle_decision` (sin cambios de comportamiento) para poder agregar ese aviso en un solo lugar.
+- **`/document`:** no usa la salida JSON del planner (la respuesta de Gemini ahí es texto libre), así que no tiene este bug; ya devuelve `error` claro si Gemini falla (T9).
+
+**Decisiones**
+1. **El aviso solo se agrega a respuestas `result` y `confirmation`.** En una confirmación, "Hice lo primero" sería falso (aún no se hizo nada), así que ahí dice: "Primero confirma esto; para lo demás, pídemelo de nuevo." En `info`/`error`/`denied` no se agrega nada (lo primero no se hizo). En `device_action` tampoco, porque la app reemplaza ese texto por el resultado local.
+2. Un `bad_json` (texto que no es JSON) se sigue tratando como antes ("No encontré una acción…").
+
+**Cómo lo probé**
+- Unitario, dentro del contenedor: lista de 2 → primera acción con `extra_actions: 1`; lista de 1; basura + acción válida; lista vacía, lista de basura, dict sin `tool`, string y `null` → `llm_invalid`; `params: null` → `{}`; `out_of_scope` se conserva.
+- `/process` real con la salida del LLM simulada (sin llamar a Gemini): lista `[contact_add, whatsapp_send]` → `result` "Guardé a Juan… Hice lo primero que pediste; para lo demás, pídemelo de nuevo."; lista de basura, lista vacía, dict sin `tool` y `null` → `info` "No te entendí bien…".
+- Con Gemini real por el Gateway: "guarda a Juan, su número es 5555 1234, y mándale por WhatsApp que hola" → "Guardé a Juan con teléfono 50255551234. Hice lo primero que pediste…". "llama a Juan y mándale un WhatsApp a Juan que ya voy" → `confirmation` "Llamar a Juan." con el aviso de confirmación. (Una de las llamadas cayó en "saturado" por un 503 real de Gemini: ahora llega como `error` claro, no como 500.)
+- **Regresión** (ahora con el caso de Juan como primer elemento): calendario, Cayalá (Maps), música (YouTube), anota/qué anoté, Uber (confirmación y "sí" con `action_url` de Uber) y sudoku (Play Store) → todo `result`/`confirmation` correcto. Dos mensajes cayeron en "saturado" (503 real) y pasaron al repetirlos.

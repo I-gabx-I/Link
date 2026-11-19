@@ -67,6 +67,10 @@ DEVICE_TOOLS = {
 
 
 SATURATED_REPLY = "El asistente está saturado en este momento, intenta de nuevo en unos segundos."
+NOT_UNDERSTOOD_REPLY = "No te entendí bien. ¿Me lo puedes decir de otra forma, una cosa a la vez?"
+EXTRA_ACTIONS_NOTE = "Hice lo primero que pediste; para lo demás, pídemelo de nuevo."
+# Si lo primero todavía espera confirmación, no se puede decir que ya se hizo
+EXTRA_ACTIONS_NOTE_PENDING = "Primero confirma esto; para lo demás, pídemelo de nuevo."
 
 
 class IncomingMessage(BaseModel):
@@ -224,6 +228,22 @@ async def process(msg: IncomingMessage):
     # para no bloquear a las demás peticiones del Orchestrator
     decision = await asyncio.to_thread(plan_action, msg.message, AVAILABLE_TOOLS)
 
+    if not isinstance(decision, dict) or decision.get("error") == "llm_invalid":
+        return {"type": "info", "reply": NOT_UNDERSTOOD_REPLY}
+
+    reply = await _handle_decision(decision, msg)
+
+    # Si el mensaje pedía varias cosas, solo se hizo la primera: se le avisa a la persona
+    if decision.get("extra_actions"):
+        if reply.get("type") == "result":
+            reply["reply"] += " " + EXTRA_ACTIONS_NOTE
+        elif reply.get("type") == "confirmation":
+            reply["reply"] += " " + EXTRA_ACTIONS_NOTE_PENDING
+    return reply
+
+
+async def _handle_decision(decision: dict, msg: IncomingMessage) -> dict:
+    """Lo que se hace con la decisión del planner: contacto/lugar, política, confirmación y ejecución."""
     if decision.get("error") == "llm_unavailable":
         return {"type": "error", "reply": SATURATED_REPLY}
 
