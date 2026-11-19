@@ -14,13 +14,32 @@ class ExecuteRequest(BaseModel):
     internal_user_id: str = ""
 
 
+# Waze solo documenta dos favoritos oficiales: casa y trabajo.
+# Este agente solo los ve si el usuario NO guardó un lugar con ese nombre (el Orchestrator
+# ya habría cambiado "casa" por la dirección guardada).
+WAZE_FAVORITES = {"casa": "home", "home": "home", "trabajo": "work", "work": "work"}
+
+
+def _waze_favorite(destination: str):
+    name = destination.strip().lower()
+    for article in ("mi ", "la ", "el "):
+        if name.startswith(article):
+            name = name[len(article):]
+            break
+    return WAZE_FAVORITES.get(name)
+
+
 def _build_route(destination: str, app_name: str) -> dict:
     destination = destination.strip()
     if not destination:
         return {"error": "No entendí a dónde quieres ir."}
     encoded = urllib.parse.quote(destination)
     if app_name.strip().lower() == "waze":
-        url = f"https://waze.com/ul?q={encoded}&navigate=yes"
+        favorite = _waze_favorite(destination)
+        if favorite:
+            url = f"https://waze.com/ul?favorite={favorite}&navigate=yes"
+        else:
+            url = f"https://waze.com/ul?q={encoded}&navigate=yes"
         app_label = "Waze"
     else:
         url = f"https://www.google.com/maps/dir/?api=1&destination={encoded}"

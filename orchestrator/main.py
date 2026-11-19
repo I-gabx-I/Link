@@ -30,6 +30,9 @@ AGENT_URLS = {
     "store_search": "http://agent_store:8011",
     "document_extract": "http://agent_file:8005",
     "weather_get": "http://agent_weather:8015",
+    "place_add": "http://agent_places:8016",
+    "place_list": "http://agent_places:8016",
+    "place_resolve": "http://agent_places:8016",
 
 
 }
@@ -44,6 +47,9 @@ CONTACT_TOOLS = {
     "telegram_send": ("telegram_username", "usuario de Telegram", "guarda a {name}, su usuario de Telegram es su_usuario"),
 }
 
+
+# Herramientas con un destino que puede ser un lugar guardado ("casa", "hospital")
+PLACE_TOOLS = {"navigate_to", "ride_request"}
 
 # Herramientas que ejecuta el teléfono, no un agente: el Orchestrator solo le dice a la app qué hacer.
 # tool -> mensaje inicial que ve el usuario mientras la app trabaja
@@ -146,6 +152,29 @@ async def _resolve_contact_params(tool: str, params: dict, internal_user_id: str
     return {**params, "contact": contact.get("name", name), field: contact[field]}, None
 
 
+async def _resolve_place_params(params: dict, internal_user_id: str) -> dict:
+    """Si el destino coincide con un lugar guardado, lo cambia por su dirección.
+
+    Si no coincide, o agent_places no responde, el destino queda como lo dijo el usuario:
+    un servicio caído no debe impedir navegar.
+    """
+    destination = str(params.get("destination", "")).strip()
+    if not destination:
+        return params
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            r = await client.post(
+                f"{AGENT_URLS['place_resolve']}/execute",
+                json={"tool": "place_resolve", "params": {"name": destination}, "internal_user_id": internal_user_id},
+            )
+        place = r.json()
+    except (httpx.HTTPError, ValueError):
+        return params
+    if place.get("found") and place.get("address"):
+        return {**params, "destination": place["address"]}
+    return params
+
+
 @app.post("/process")
 async def process(msg: IncomingMessage):
     pending_action = pending.get_pending(msg.internal_user_id)
@@ -181,6 +210,9 @@ async def process(msg: IncomingMessage):
         params, early_reply = await _resolve_contact_params(tool, params, msg.internal_user_id)
         if early_reply:
             return early_reply
+
+    if tool in PLACE_TOOLS:
+        params = await _resolve_place_params(params, msg.internal_user_id)
 
     policy = policy_evaluate(tool, msg.internal_user_id)
 

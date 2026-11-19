@@ -32,6 +32,8 @@ RISK_LEVELS = {
     "flashlight": 0,
     "camera_open": 0,
     "weather_get": 0,
+    "place_add": 0,
+    "place_list": 0,
 }
 
 DEFAULT_GRANTED_TOOLS = list(RISK_LEVELS.keys())

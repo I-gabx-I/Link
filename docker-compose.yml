@@ -99,6 +99,15 @@ services:
     networks:
       - internal_net
 
+  agent_places:
+    build: ./agents/agent_places
+    env_file: .env
+    volumes:
+      - ./database:/app/database
+    networks:
+      - internal_net
+      - public_net
+
   agent_weather:
     build: ./agents/agent_weather
     networks:

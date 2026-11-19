@@ -94,5 +94,13 @@ AVAILABLE_TOOLS = [
         "name": "weather_get",
         "description": "Dice el clima de hoy y mañana (temperatura y probabilidad de lluvia). Úsala cuando pregunte si va a llover, el clima, la temperatura o si hace frío o calor. Opcional: 'place' (el lugar, por ejemplo 'Antigua'; si no menciona lugar, no lo pongas).",
     },
+    {
+        "name": "place_add",
+        "description": "Guarda un lugar con nombre (casa, hospital, trabajo, la iglesia) y su dirección, para poder ir después diciendo solo el nombre. Úsala cuando diga 'guarda mi casa', 'mi casa queda en' o similar. Requiere params: 'name' (cómo lo llama el usuario) y 'address' (la dirección tal como la dijo).",
+    },
+    {
+        "name": "place_list",
+        "description": "Dice qué lugares tiene guardados el usuario (casa, hospital, etc.). No requiere params.",
+    },
 
 ]
