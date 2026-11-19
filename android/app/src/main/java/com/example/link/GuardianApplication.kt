@@ -3,7 +3,9 @@ package com.example.link
 import android.app.Application
 import com.example.link.data.AuthRepository
 import com.example.link.data.ConnectionStore
+import com.example.link.data.DocumentsStore
 import com.example.link.data.GuardianRepository
+import com.example.link.device.DeviceActions
 
 class GuardianApplication : Application() {
     lateinit var connectionStore: ConnectionStore
@@ -12,11 +14,17 @@ class GuardianApplication : Application() {
         private set
     lateinit var authRepository: AuthRepository
         private set
+    lateinit var documentsStore: DocumentsStore
+        private set
+    lateinit var deviceActions: DeviceActions
+        private set
 
     override fun onCreate() {
         super.onCreate()
         connectionStore = ConnectionStore(this)
         repository = GuardianRepository(connectionStore)
         authRepository = AuthRepository()
+        documentsStore = DocumentsStore(this)
+        deviceActions = DeviceActions(this, documentsStore, repository)
     }
 }

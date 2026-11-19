@@ -149,6 +149,7 @@ fun SettingsScreen(
     onPermissions: () -> Unit,
     onSeniorMode: () -> Unit,
     onConnection: () -> Unit,
+    onDocuments: () -> Unit,
     onLogout: () -> Unit
 ) {
     CaregiverPage(
@@ -171,6 +172,8 @@ fun SettingsScreen(
         SettingRow(LinkIconType.Lock, "Permisos", "Control antes de actuar", onPermissions)
         Spacer(Modifier.height(10.dp))
         SettingRow(LinkIconType.Settings, "Conexión del asistente", "Dirección y clave del backend", onConnection)
+        Spacer(Modifier.height(10.dp))
+        SettingRow(LinkIconType.Lock, "Documentos", "Permite que la IA lea tus PDF", onDocuments)
         Spacer(Modifier.height(10.dp))
         SettingRow(LinkIconType.Person, "Cerrar sesión", null, onLogout)
         Spacer(Modifier.height(24.dp))

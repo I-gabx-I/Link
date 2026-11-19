@@ -16,6 +16,8 @@ import com.example.link.ui.screens.caregiver.PauseAssistantScreen
 import com.example.link.ui.screens.caregiver.SettingsScreen
 import com.example.link.ui.screens.connection.ConnectionScreen
 import com.example.link.ui.screens.connection.ConnectionViewModel
+import com.example.link.ui.screens.documents.DocumentsScreen
+import com.example.link.ui.screens.documents.DocumentsViewModel
 import com.example.link.ui.screens.login.LoginScreen
 import com.example.link.ui.screens.login.LoginViewModel
 import com.example.link.ui.screens.senior.ConfirmationScreen
@@ -46,6 +48,7 @@ private object Routes {
     const val SettingsApps = "caregiver/settings/apps"
     const val SettingsPermissions = "caregiver/settings/permissions"
     const val Connection = "caregiver/settings/connection"
+    const val Documents = "caregiver/settings/documents"
     const val Assistant = "senior/assistant"
     const val SeniorHome = "senior/home"
     const val Listening = "senior/listening"
@@ -124,6 +127,7 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
                 onPermissions = { navController.navigate(Routes.SettingsPermissions) },
                 onSeniorMode = { navController.navigateSingle(Routes.SeniorHome) },
                 onConnection = { navController.navigate(Routes.Connection) },
+                onDocuments = { navController.navigate(Routes.Documents) },
                 onLogout = {
                     app.authRepository.signOut()
                     navController.navigate(Routes.Login) {
@@ -137,6 +141,10 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
                 ConnectionViewModel(app.connectionStore, app.repository)
             }
             ConnectionScreen(viewModel = connectionViewModel, onBack = { navController.popBackStack() })
+        }
+        composable(Routes.Documents) {
+            val documentsViewModel: DocumentsViewModel = viewModel { DocumentsViewModel(app.documentsStore) }
+            DocumentsScreen(viewModel = documentsViewModel, onBack = { navController.popBackStack() })
         }
         composable(Routes.Pause) {
             PauseAssistantScreen(
@@ -162,7 +170,7 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
         }
         composable(Routes.Assistant) {
             val assistantViewModel: AssistantViewModel = viewModel {
-                AssistantViewModel(app.repository)
+                AssistantViewModel(app.repository, app.deviceActions)
             }
             AssistantScreen(viewModel = assistantViewModel, onBack = { navController.popBackStack() })
         }

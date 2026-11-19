@@ -1,16 +1,19 @@
 import os
 import secrets
-from fastapi import FastAPI, Request, Header, HTTPException
+from fastapi import FastAPI, Request, Header, HTTPException, UploadFile, File, Form
 from pydantic import BaseModel
 from dotenv import load_dotenv
 from interfaces.telegram_adapter import handle_update
-from interfaces.app_adapter import handle_app_message
+from interfaces.app_adapter import handle_app_message, handle_app_document
 
 load_dotenv()
 
 APP_SHARED_SECRET = os.getenv("APP_SHARED_SECRET", "")
 
 app = FastAPI(title="Gateway")
+
+
+MAX_DOCUMENT_BYTES = 10 * 1024 * 1024  # 10 MB
 
 
 class AppMessage(BaseModel):
@@ -30,8 +33,26 @@ async def telegram_webhook(request: Request):
     return {"ok": True}
 
 
-@app.post("/app/message")
-async def app_message(body: AppMessage, x_app_secret: str = Header(default="")):
+def _check_app_secret(x_app_secret: str):
     if not APP_SHARED_SECRET or not secrets.compare_digest(x_app_secret, APP_SHARED_SECRET):
         raise HTTPException(status_code=401, detail="unauthorized")
+
+
+@app.post("/app/message")
+async def app_message(body: AppMessage, x_app_secret: str = Header(default="")):
+    _check_app_secret(x_app_secret)
     return await handle_app_message(body.install_id, body.message)
+
+
+@app.post("/app/document")
+async def app_document(
+    install_id: str = Form(...),
+    question: str = Form(...),
+    file: UploadFile = File(...),
+    x_app_secret: str = Header(default=""),
+):
+    _check_app_secret(x_app_secret)
+    content = await file.read(MAX_DOCUMENT_BYTES + 1)  # leer uno de más basta para saber si se pasó
+    if len(content) > MAX_DOCUMENT_BYTES:
+        return {"type": "error", "reply": "Ese PDF es muy grande; puedo leer documentos de hasta 10 MB."}
+    return await handle_app_document(install_id, question, file.filename or "documento.pdf", content)

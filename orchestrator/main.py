@@ -1,8 +1,10 @@
+import asyncio
+
 from fastapi import FastAPI
 from pydantic import BaseModel
 import httpx
 
-from llm_planner.planner import plan_action
+from llm_planner.planner import plan_action, answer_from_document
 from llm_planner.tools_registry import AVAILABLE_TOOLS
 from policy_engine.policy import evaluate as policy_evaluate
 from policy_engine import pending_actions as pending
@@ -26,6 +28,7 @@ AGENT_URLS = {
     "note_list": "http://agent_notes:8009",
     "ride_request": "http://agent_ride:8010",
     "store_search": "http://agent_store:8011",
+    "document_extract": "http://agent_file:8005",
 
 
 }
@@ -41,9 +44,23 @@ CONTACT_TOOLS = {
 }
 
 
+# Herramientas que ejecuta el teléfono, no un agente: el Orchestrator solo le dice a la app qué hacer.
+# tool -> mensaje inicial que ve el usuario mientras la app trabaja
+DEVICE_TOOLS = {
+    "document_query": "Buscando el documento…",
+}
+
+
 class IncomingMessage(BaseModel):
     message: str
     internal_user_id: str
+
+
+class DocumentRequest(BaseModel):
+    internal_user_id: str
+    question: str
+    filename: str
+    file_b64: str
 
 
 @app.get("/")
@@ -180,8 +197,50 @@ async def process(msg: IncomingMessage):
             "summary": summary,
         }
 
+    if tool in DEVICE_TOOLS:
+        return {"type": "device_action", "reply": DEVICE_TOOLS[tool], "action": tool, "params": params}
+
     if tool == "chat":
         answer = params.get("answer", "¡Hola! ¿En qué puedo ayudarte?")
         return {"type": "info", "reply": answer}
 
     return await _execute_tool(tool, params, msg.internal_user_id)
+
+
+@app.post("/document")
+async def document(req: DocumentRequest):
+    """Lee un PDF que subió la app: agent_file extrae el texto y Gemini responde solo con ese texto."""
+    policy = policy_evaluate("document_query", req.internal_user_id)
+    if policy["allowed"] is not True:
+        return {"type": "denied", "reply": "No tienes permiso otorgado para leer documentos en este momento."}
+
+    try:
+        # Timeout mayor que el de las demás llamadas: extraer texto de un PDF grande puede tardar
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            r = await client.post(
+                f"{AGENT_URLS['document_extract']}/execute",
+                json={
+                    "tool": "document_extract",
+                    "params": {"file_b64": req.file_b64, "filename": req.filename},
+                    "internal_user_id": req.internal_user_id,
+                },
+            )
+        extracted = r.json()
+    except (httpx.HTTPError, ValueError):
+        return {"type": "error", "reply": "El servicio de documentos no está disponible en este momento. Intenta de nuevo en unos minutos."}
+
+    if "error" in extracted:
+        return {"type": "error", "reply": extracted["error"]}
+
+    text = extracted.get("result", "").strip()
+    if not text:
+        return {"type": "info", "reply": "Ese PDF parece ser una imagen escaneada; todavía no puedo leer ese tipo de documento."}
+
+    # El cliente de Gemini es síncrono: se corre en un hilo para no bloquear al Orchestrator
+    answer = await asyncio.to_thread(answer_from_document, text, req.question, req.filename)
+    if answer is None:
+        return {"type": "error", "reply": "El asistente está saturado en este momento, por favor intenta de nuevo en unos segundos."}
+
+    if extracted.get("truncated"):
+        answer += "\n\n(El documento es muy largo; solo leí la primera parte.)"
+    return {"type": "result", "reply": answer}

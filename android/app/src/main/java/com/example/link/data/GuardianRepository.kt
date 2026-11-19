@@ -6,11 +6,17 @@ import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.plugins.timeout
+import io.ktor.client.request.forms.formData
+import io.ktor.client.request.forms.submitFormWithBinaryData
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
+import io.ktor.http.Headers
+import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
@@ -42,12 +48,40 @@ class GuardianRepository(private val store: ConnectionStore) {
         }
 
     suspend fun sendMessage(message: String): AssistantReply =
-        try {
+        callBackend {
             client.post("${store.baseUrl.trimEnd('/')}/app/message") {
                 header("X-App-Secret", store.appSecret)
                 contentType(ContentType.Application.Json)
                 setBody(AppMessageRequest(store.installId, message))
-            }.body()
+            }
+        }
+
+    // Sube un PDF del teléfono para que el asistente responda una pregunta sobre él.
+    suspend fun sendDocument(question: String, filename: String, bytes: ByteArray): AssistantReply =
+        callBackend {
+            client.submitFormWithBinaryData(
+                url = "${store.baseUrl.trimEnd('/')}/app/document",
+                formData = formData {
+                    append("install_id", store.installId)
+                    append("question", question)
+                    append("file", bytes, Headers.build {
+                        append(HttpHeaders.ContentType, "application/pdf")
+                        // Solo ASCII en el encabezado; el nombre real no hace falta para leer el PDF
+                        val safeName = filename.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                        append(HttpHeaders.ContentDisposition, "filename=\"$safeName\"")
+                    })
+                }
+            ) {
+                header("X-App-Secret", store.appSecret)
+                // Leer un PDF y consultar al LLM tarda más que un mensaje normal
+                timeout { requestTimeoutMillis = 100_000 }
+            }
+        }
+
+    // Unifica cómo se traducen los errores de red a una respuesta que la pantalla pueda mostrar.
+    private suspend fun callBackend(request: suspend () -> HttpResponse): AssistantReply =
+        try {
+            request().body()
         } catch (e: CancellationException) {
             throw e
         } catch (e: ClientRequestException) {

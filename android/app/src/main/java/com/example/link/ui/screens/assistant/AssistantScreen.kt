@@ -98,6 +98,7 @@ private fun ReplyCard(
         ReplyType.DENIED -> "NO PERMITIDO" to MaterialTheme.colorScheme.error
         ReplyType.INFO -> "ASISTENTE" to LinkMuted
         ReplyType.ERROR -> "HUBO UN PROBLEMA" to MaterialTheme.colorScheme.error
+        ReplyType.DEVICE_ACTION -> "TRABAJANDO" to LinkBlue
     }
 
     LinkCard {

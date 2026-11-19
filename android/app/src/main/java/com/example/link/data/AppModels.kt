@@ -16,6 +16,8 @@ enum class ReplyType {
     @SerialName("denied") DENIED,
     @SerialName("info") INFO,
     @SerialName("error") ERROR,
+    // El backend le pide al teléfono que haga algo (buscar un PDF, linterna, cámara).
+    @SerialName("device_action") DEVICE_ACTION,
 }
 
 @Serializable
@@ -24,4 +26,6 @@ data class AssistantReply(
     val reply: String = "",
     val summary: String? = null,
     @SerialName("action_url") val actionUrl: String? = null,
+    val action: String? = null,
+    val params: Map<String, String> = emptyMap(),
 )

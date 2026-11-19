@@ -28,6 +28,7 @@ RISK_LEVELS = {
     "note_list": 0,
     "ride_request": 3,
     "store_search": 1,
+    "document_query": 0,
 }
 
 DEFAULT_GRANTED_TOOLS = list(RISK_LEVELS.keys())

@@ -78,4 +78,9 @@ AVAILABLE_TOOLS = [
         "description": "Busca una app, un juego o un libro en Google Play para que el usuario lo instale o lo compre. Úsala cuando pida descargar o buscar un juego, una aplicación o un libro. Requiere params: 'query' (lo que busca). Opcional: 'kind' ('all' si busca un libro o algo que no sea app o juego; si no, 'apps').",
     },
 
+    {
+        "name": "document_query",
+        "description": "Busca un PDF en el teléfono del usuario y responde una pregunta sobre él o lo resume. Úsala cuando pida leer, buscar o resumir un documento o PDF (seguro, contrato, receta, factura). Requiere params: 'query' (nombre o palabra del archivo, por ejemplo 'seguro') y 'question' (lo que quiere saber; si solo pide resumirlo, 'Haz un resumen breve').",
+    },
+
 ]

@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.link.data.AssistantReply
 import com.example.link.data.GuardianRepository
+import com.example.link.data.ReplyType
+import com.example.link.device.DeviceActions
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,7 +19,10 @@ data class AssistantUiState(
     val reply: AssistantReply? = null,
 )
 
-class AssistantViewModel(private val repository: GuardianRepository) : ViewModel() {
+class AssistantViewModel(
+    private val repository: GuardianRepository,
+    private val deviceActions: DeviceActions,
+) : ViewModel() {
 
     private val _state = MutableStateFlow(AssistantUiState())
     val state: StateFlow<AssistantUiState> = _state.asStateFlow()
@@ -44,7 +49,12 @@ class AssistantViewModel(private val repository: GuardianRepository) : ViewModel
             )
         }
         viewModelScope.launch {
-            val reply = repository.sendMessage(message)
+            var reply = repository.sendMessage(message)
+            if (reply.type == ReplyType.DEVICE_ACTION) {
+                // Se muestra el aviso ("Buscando el documento…") mientras el teléfono trabaja
+                _state.update { it.copy(reply = reply) }
+                reply = deviceActions.run(reply)
+            }
             _state.update { it.copy(sending = false, reply = reply) }
         }
     }
