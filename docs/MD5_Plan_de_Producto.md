@@ -136,6 +136,8 @@ El MD 2 sigue siendo válido como historial. Sus Fases 0 a 4 están terminadas y
 | Pedir comida por WhatsApp (`food_order`) | usa `agent_whatsapp` | 3 | `internal_net` |
 | Pantalla "Mis notas" | la app (usa `note_list`) | 0 | no aplica |
 
+Robustez (T9): el planner recorre la cadena de modelos de Gemini con presupuesto de 20 s y un reintento; si falla, la app recibe un `error` claro.
+
 Detalle de cambios, pruebas y pendientes: `docs/P3_REPORTE_AGENTE.md`.
 
 **Para investigar:** un botón SOS que llame al cuidador y le comparta la ubicación del adulto mayor.

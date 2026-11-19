@@ -1,6 +1,8 @@
 import asyncio
+import traceback
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 import httpx
 
@@ -64,6 +66,9 @@ DEVICE_TOOLS = {
 }
 
 
+SATURATED_REPLY = "El asistente está saturado en este momento, intenta de nuevo en unos segundos."
+
+
 class IncomingMessage(BaseModel):
     message: str
     internal_user_id: str
@@ -74,6 +79,13 @@ class DocumentRequest(BaseModel):
     question: str
     filename: str
     file_b64: str
+
+
+@app.exception_handler(Exception)
+async def unexpected_error(request: Request, exc: Exception):
+    """Red de seguridad: un fallo inesperado llega a la app como un `error` entendible, no como un 500."""
+    traceback.print_exception(exc)
+    return JSONResponse({"type": "error", "reply": "Algo salió mal de mi lado. Intenta de nuevo en unos segundos."})
 
 
 @app.get("/")
@@ -208,10 +220,12 @@ async def process(msg: IncomingMessage):
             "summary": pending_action["summary"],
         }
 
-    decision = plan_action(msg.message, AVAILABLE_TOOLS)
+    # plan_action es síncrono y puede tardar si Gemini está saturado: se corre en un hilo
+    # para no bloquear a las demás peticiones del Orchestrator
+    decision = await asyncio.to_thread(plan_action, msg.message, AVAILABLE_TOOLS)
 
     if decision.get("error") == "llm_unavailable":
-        return {"type": "error", "reply": "El asistente está saturado en este momento, por favor intenta de nuevo en unos segundos."}
+        return {"type": "error", "reply": SATURATED_REPLY}
 
     if decision.get("out_of_scope"):
         return {"type": "info", "reply": "Ese tema está fuera de lo que este asistente puede ayudarte a resolver."}
@@ -290,7 +304,7 @@ async def document(req: DocumentRequest):
     # El cliente de Gemini es síncrono: se corre en un hilo para no bloquear al Orchestrator
     answer = await asyncio.to_thread(answer_from_document, text, req.question, req.filename)
     if answer is None:
-        return {"type": "error", "reply": "El asistente está saturado en este momento, por favor intenta de nuevo en unos segundos."}
+        return {"type": "error", "reply": SATURATED_REPLY}
 
     if extracted.get("truncated"):
         answer += "\n\n(El documento es muy largo; solo leí la primera parte.)"

@@ -1,5 +1,6 @@
 import os
 import json
+import time
 from google import genai
 from google.genai import types, errors as genai_errors
 
@@ -8,6 +9,18 @@ MODEL_CANDIDATES = [m.strip() for m in os.getenv(
     "GEMINI_MODELS", "gemini-3.1-flash-lite,gemini-3-flash"
 ).split(",") if m.strip()]
 LOG_DIR = os.getenv("LLM_LOG_DIR", "/app/logs")
+
+# El Gateway espera 30 s. Todo el trabajo con Gemini (cadena de modelos + un reintento) debe
+# terminar con holgura antes. Cada llamada tiene su tope (`HttpOptions.timeout`; Gemini no acepta
+# menos de 10 s) y solo se inicia una llamada si cabe completa en lo que queda del presupuesto:
+# así el peor caso es el presupuesto mismo (20 s).
+PLANNER_BUDGET_SECONDS = 20.0
+PLANNER_CALL_TIMEOUT_SECONDS = 10.0
+# Responder sobre un PDF largo tarda más; el Gateway espera hasta 90 s en ese endpoint
+DOCUMENT_BUDGET_SECONDS = 45.0
+DOCUMENT_CALL_TIMEOUT_SECONDS = 20.0
+RETRY_WAIT_SECONDS = 1.5
+TRANSIENT_CODES = {429, 500, 503, 504}  # saturación o fallo temporal: vale la pena reintentar
 
 client = genai.Client(api_key=API_KEY)
 os.makedirs(LOG_DIR, exist_ok=True)
@@ -56,25 +69,52 @@ def _save_log(entry: dict):
         print(f"[WARN] No se pudo guardar el log: {e}")
 
 
-def _call_gemini(user_message: str, system_prompt: str, as_json: bool = True):
-    """Intenta cada modelo de MODEL_CANDIDATES en orden. Devuelve (texto, modelo_usado)."""
+class LLMUnavailable(Exception):
+    """Ningún modelo de la cadena respondió a tiempo."""
+
+
+def _is_transient(error: Exception) -> bool:
+    if isinstance(error, genai_errors.APIError):
+        return error.code in TRANSIENT_CODES
+    return True  # timeouts y cortes de red tampoco son culpa de la petición
+
+
+def _call_gemini(user_message: str, system_prompt: str, as_json: bool = True,
+                 budget: float = PLANNER_BUDGET_SECONDS,
+                 call_timeout: float = PLANNER_CALL_TIMEOUT_SECONDS):
+    """Prueba cada modelo de MODEL_CANDIDATES en orden. Devuelve (texto, modelo_usado).
+
+    Si todos fallan por un motivo temporal (503, 429, timeout) espera un momento y recorre
+    la cadena una vez más. Si no, o si ya no cabe otra llamada en el presupuesto de tiempo,
+    lanza LLMUnavailable.
+    """
+    deadline = time.monotonic() + budget
     last_error = None
-    for model_name in MODEL_CANDIDATES:
-        try:
-            response = client.models.generate_content(
-                model=model_name,
-                contents=user_message,
-                config=types.GenerateContentConfig(
-                    system_instruction=system_prompt,
-                    response_mime_type="application/json" if as_json else "text/plain",
-                ),
-            )
-            return response.text, model_name
-        except genai_errors.APIError as e:
-            print(f"[WARN] Modelo '{model_name}' falló, probando el siguiente: {e}")
-            last_error = e
-            continue
-    raise last_error
+    for attempt in range(2):
+        any_transient = False
+        for model_name in MODEL_CANDIDATES:
+            if deadline - time.monotonic() < call_timeout:
+                raise LLMUnavailable("se acabó el tiempo disponible") from last_error
+            try:
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=user_message,
+                    config=types.GenerateContentConfig(
+                        system_instruction=system_prompt,
+                        response_mime_type="application/json" if as_json else "text/plain",
+                        http_options=types.HttpOptions(timeout=int(call_timeout * 1000)),
+                    ),
+                )
+                return response.text, model_name
+            except Exception as e:
+                print(f"[WARN] Modelo '{model_name}' falló, probando el siguiente: {e}")
+                last_error = e
+                any_transient = any_transient or _is_transient(e)
+        if attempt == 0 and any_transient and deadline - time.monotonic() > RETRY_WAIT_SECONDS + call_timeout:
+            time.sleep(RETRY_WAIT_SECONDS)
+        else:
+            break
+    raise LLMUnavailable(str(last_error)) from last_error
 
 
 def plan_action(user_message: str, available_tools: list[dict]) -> dict:
@@ -88,7 +128,7 @@ def plan_action(user_message: str, available_tools: list[dict]) -> dict:
 
     try:
         raw_text, model_used = _call_gemini(user_message, system_prompt)
-    except genai_errors.APIError as e:
+    except LLMUnavailable as e:
         log_entry["error"] = "llm_unavailable"
         log_entry["detail"] = str(e)
         _save_log(log_entry)
@@ -122,8 +162,11 @@ def answer_from_document(document_text: str, question: str, filename: str):
         f"Pregunta: {question}"
     )
     try:
-        text, _model = _call_gemini(contents, DOCUMENT_PROMPT, as_json=False)
-    except genai_errors.APIError as e:
+        text, _model = _call_gemini(
+            contents, DOCUMENT_PROMPT, as_json=False,
+            budget=DOCUMENT_BUDGET_SECONDS, call_timeout=DOCUMENT_CALL_TIMEOUT_SECONDS,
+        )
+    except LLMUnavailable as e:
         print(f"[WARN] No se pudo responder sobre el documento: {e}")
         return None
     return (text or "").strip() or None

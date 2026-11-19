@@ -14,6 +14,8 @@ Branch: `p3-servicios`. Un commit local por tarea, **sin push**.
 | T6 Pedir comida por WhatsApp | Terminada y probada | `P3 T6` |
 | T7 Pantalla "Mis notas" | Terminada, compila; falta probar en teléfono | `P3 T7` |
 | T8 Fila "Cerrar sesión" | **Sin cambios: ya existía** (`CaregiverScreens.kt`, `SettingsScreen`, usa `onLogout`, está antes del texto final). Por eso no hay commit | — |
+| T9 Robustez ante 503/UNAVAILABLE de Gemini | Terminada y probada (ver §8) | `P3 T9` |
+| T10 Voz nativa en la app | Ver §8 | `P3 T10` |
 | Opcional T2: botón "Escuchar" (TTS) | **No hecho** (era opcional; prioricé T5–T7) | — |
 
 Además: este reporte y la sección P3 de `docs/MD5_Plan_de_Producto.md` (servicios construidos; P3 **no** se marca como terminada).
@@ -117,7 +119,7 @@ Todas contra `http://localhost:8000/app/message` y `/app/document` con `install_
 **Verificación de regresión (sección 5), repetida al terminar cada tarea (T1–T6)** con `agente-pruebas-01`: calendario → `result`; "quiero ir a Cayalá" → `action_url` de Google Maps; música → YouTube; "anota…" y "qué anoté" → `result`; "pídeme un Uber" → `confirmation` y "sí" → `action_url` de Uber; "juego de sudoku" → Play Store. **Todo respondió bien al final.** Hubo cuatro fallos aislados ("No pude comunicarme con el asistente") en el calendario (T1), el Uber (T4) y las notas (T5); en los logs del Orchestrator aparecía `503 UNAVAILABLE` de Gemini (alta demanda), y **al repetir la misma petición pasó**. Ver §6.
 
 ## 6. Problemas conocidos o deuda técnica
-1. **Saturación de Gemini (503).** La cadena de modelos reintenta en serie y puede pasar de los 30 s del Gateway: la app ve "No pude comunicarme con el asistente" aunque el Orchestrator termine (la confirmación pendiente sí queda guardada). Sugerido: subir el timeout del Gateway o reintentar con menos espera.
+1. **Saturación de Gemini (503).** Resuelto en T9 (§8): la cadena tiene presupuesto de tiempo y un reintento, y si falla la app recibe un `error` claro, no "No pude comunicarme".
 2. **No probé nada en un teléfono.** Es obligatorio probar a mano el flujo de PDF, linterna, cámara y notas (ver §7).
 3. **PDF escaneados:** sin OCR; solo se avisa. Hay que decidir si el tema de visión/OCR entra en una fase futura.
 4. **`MANAGE_EXTERNAL_STORAGE`:** Google Play lo restringe a casos concretos y exige declaración. Para publicar, conviene dejar solo el modo "Una carpeta" o justificar el permiso. Solo funciona en Android 11+; en versiones anteriores la pantalla lo avisa.
@@ -165,3 +167,32 @@ Todas contra `http://localhost:8000/app/message` y `/app/document` con `install_
 **T7 — Mis notas**: decir "anota que compré pan"; ir al modo adulto mayor → "Mis notas" → debe listar la nota; "Actualizar" recarga.
 
 **T8 — Cerrar sesión**: Configuración → "Cerrar sesión" → debe volver al login.
+
+## 8. Tareas adicionales
+
+### T9 — Robustez ante 503/UNAVAILABLE de Gemini
+
+**Qué cambió y por qué**
+- `orchestrator/llm_planner/planner.py`:
+  - `_call_gemini` recorre la cadena de modelos existente (`GEMINI_MODELS`). Ante cualquier fallo pasa al siguiente modelo. Si **todos** fallan por un motivo temporal (429, 500, 503, 504 o timeout) espera 1,5 s y recorre la cadena **una vez más**. Un error no temporal (por ejemplo un modelo inexistente, 404) no se reintenta.
+  - Presupuesto de tiempo: `PLANNER_BUDGET_SECONDS = 20`. Cada llamada tiene tope de 10 s y **solo se inicia si cabe completa** en lo que queda del presupuesto, así el peor caso es 20 s, con 10 s de margen frente al timeout de 30 s del Gateway.
+  - Se creó `LLMUnavailable`. `plan_action` la convierte en `error: llm_unavailable`, como antes.
+  - `answer_from_document` (la llamada de `/document`) usa la misma función con su propio presupuesto (45 s, llamadas de 20 s; el Gateway espera 90 s en ese endpoint) y devuelve `None` si falla.
+- `orchestrator/main.py`:
+  - Texto único `SATURATED_REPLY` = "El asistente está saturado en este momento, intenta de nuevo en unos segundos." (también para `/document`).
+  - `plan_action` se ejecuta con `asyncio.to_thread`: es síncrono y, con reintentos, bloqueaba a todas las demás peticiones del Orchestrator.
+  - Un manejador global de excepciones devuelve `{"type":"error","reply":"Algo salió mal de mi lado…"}` en vez de un 500. Escribe el traceback en el log. (No lo pude disparar de forma controlada; es una red de seguridad.)
+
+**Hallazgo al probar:** la forma obvia de poner un tope por llamada (`HttpOptions.timeout`) hace que el SDK mande un *deadline* a Gemini, y la API **rechaza menos de 10 s con un 400** (`Manually set deadline 7s is too short. Minimum allowed deadline is 10s`). El timeout del cliente httpx (`client_args`) no lo respeta el SDK. Por eso el tope por llamada es de 10 s y la lógica de presupuesto está en nuestro código. Ese 400, de no haberlo probado, habría tumbado todas las consultas.
+
+**Cómo lo probé** (script en el contenedor, con `monkeypatch` sobre `planner`; no está en el repo):
+1. Modelo inválido primero en la cadena + los reales detrás → pasa al siguiente y responde (1,8 s).
+2. Toda la cadena inválida (404, no temporal) → `llm_unavailable` en 0,2 s, sin reintento.
+3. 503 simulado en todos los modelos → 6 intentos (cadena × 2) con una espera de 1,5 s; falla en 1,5 s.
+4. 503 en la primera pasada y luego bien → el reintento lo rescata y responde (3,8 s).
+5. Modelos lentos (3 s cada uno, presupuesto 8 s) → se hacen 2 llamadas y la tercera no se inicia; corta a los 6 s.
+6. `answer_from_document` con 503 → devuelve `None` (el endpoint responde `error` "saturado").
+7. **Extremo a extremo:** levanté el Orchestrator con `GEMINI_MODELS=modelo-invalido-1,modelo-invalido-2` mediante un archivo override temporal (fuera del repo, `docker compose -f docker-compose.yml -f override.yml`). Por `/app/message` ("hola", "qué tengo en mi calendario") respondió `{"type":"error","reply":"El asistente está saturado…"}` en ~1 s; por `/app/document` igual. Después restauré el Orchestrator normal.
+8. Regresión de la sección 5 completa + pregunta de PDF: sin cambios.
+
+**Límite:** la prueba 7 usa 404; un 503 real de Gemini solo se simuló (pruebas 3 y 4), porque no se puede provocar a voluntad.
