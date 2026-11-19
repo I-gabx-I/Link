@@ -63,6 +63,7 @@ import kotlinx.coroutines.delay
 fun SeniorHomeScreen(
     onListen: () -> Unit,
     onWrite: () -> Unit,
+    onNotes: () -> Unit,
     onCaregiverMode: () -> Unit
 ) {
     Column(
@@ -94,6 +95,8 @@ fun SeniorHomeScreen(
             PrimaryButton("HABLAR", onListen, Modifier.height(66.dp), leadingIcon = LinkIconType.Microphone)
             Spacer(Modifier.height(12.dp))
             SecondaryButton("Escribir una solicitud", onWrite, Modifier.height(60.dp))
+            Spacer(Modifier.height(12.dp))
+            SecondaryButton("Mis notas", onNotes, Modifier.height(60.dp))
             Spacer(Modifier.height(26.dp))
             Text("Puedes decir:", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(10.dp))

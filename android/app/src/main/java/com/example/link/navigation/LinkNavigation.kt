@@ -19,6 +19,8 @@ import com.example.link.ui.screens.connection.ConnectionViewModel
 import com.example.link.ui.screens.documents.DocumentsScreen
 import com.example.link.ui.screens.documents.DocumentsViewModel
 import com.example.link.ui.screens.login.LoginScreen
+import com.example.link.ui.screens.notes.NotesScreen
+import com.example.link.ui.screens.notes.NotesViewModel
 import com.example.link.ui.screens.login.LoginViewModel
 import com.example.link.ui.screens.senior.ConfirmationScreen
 import com.example.link.ui.screens.senior.ListeningScreen
@@ -50,6 +52,7 @@ private object Routes {
     const val Connection = "caregiver/settings/connection"
     const val Documents = "caregiver/settings/documents"
     const val Assistant = "senior/assistant"
+    const val Notes = "senior/notes"
     const val SeniorHome = "senior/home"
     const val Listening = "senior/listening"
     const val Confirmation = "senior/confirmation"
@@ -165,6 +168,7 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
             SeniorHomeScreen(
                 onListen = { navController.navigate(Routes.Listening) },
                 onWrite = { navController.navigate(Routes.Assistant) },
+                onNotes = { navController.navigate(Routes.Notes) },
                 onCaregiverMode = { navController.returnTo(Routes.Dashboard) }
             )
         }
@@ -173,6 +177,10 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
                 AssistantViewModel(app.repository, app.deviceActions)
             }
             AssistantScreen(viewModel = assistantViewModel, onBack = { navController.popBackStack() })
+        }
+        composable(Routes.Notes) {
+            val notesViewModel: NotesViewModel = viewModel { NotesViewModel(app.repository) }
+            NotesScreen(viewModel = notesViewModel, onBack = { navController.popBackStack() })
         }
         composable(Routes.Listening) {
             ListeningScreen(
