@@ -1,10 +1,6 @@
 CAPABILITIES = {
-    "contact_add": {
-        "description": "Guarda un contacto nuevo (nombre + usuario de Telegram). Fase 4.",
-        "params": ["name", "username"]
-    },
     "telegram_send": {
-        "description": "Genera un link para enviarle un mensaje a un contacto guardado por Telegram. Fase 4.",
-        "params": ["contact", "message"]
+        "description": "Genera un link para enviarle un mensaje por Telegram a un contacto. El Orchestrator ya resolvió su usuario. Fase 4.",
+        "params": ["contact", "message", "telegram_username"]
     }
 }

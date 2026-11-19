@@ -30,11 +30,23 @@ AVAILABLE_TOOLS = [
 
     {
         "name": "contact_add",
-        "description": "Guarda un contacto nuevo para poder enviarle mensajes después. Requiere params: 'name' (cómo lo va a llamar el usuario) y 'username' (su usuario de Telegram, sin el @).",
+        "description": "Guarda un contacto nuevo o agrega datos a uno existente, para poder escribirle o llamarle después. Requiere params: 'name' (cómo lo va a llamar el usuario) y al menos uno de: 'phone' (número de teléfono tal como lo dijo el usuario) o 'telegram_username' (usuario de Telegram, sin el @).",
+    },
+    {
+        "name": "contact_list",
+        "description": "Dice qué contactos tiene guardados el usuario. Úsala cuando pregunte a quiénes tiene guardados o quiénes están en su agenda de contactos. No requiere params.",
+    },
+    {
+        "name": "whatsapp_send",
+        "description": "Prepara un mensaje de WhatsApp para un contacto YA GUARDADO. Úsala cuando el usuario diga 'mándale un WhatsApp', 'escríbele por WhatsApp' o similar. Requiere params: 'contact' (el nombre guardado) y 'message' (el texto del mensaje, en primera persona como lo diría el usuario).",
+    },
+    {
+        "name": "phone_call",
+        "description": "Prepara una llamada telefónica a un contacto YA GUARDADO. Úsala cuando el usuario diga 'llama a', 'llámale a' o 'marca a'. Requiere params: 'contact' (el nombre guardado).",
     },
     {
         "name": "telegram_send",
-        "description": "Genera un link para enviarle un mensaje a un contacto YA GUARDADO por Telegram. Requiere params: 'contact' (el nombre guardado) y 'message' (el texto). Si el contacto no está guardado, primero hay que usar 'contact_add'.",
+        "description": "Prepara un mensaje de Telegram para un contacto YA GUARDADO. Úsala solo si el usuario pide Telegram; si pide WhatsApp usa 'whatsapp_send'. Requiere params: 'contact' (el nombre guardado) y 'message' (el texto).",
     },
 
     {

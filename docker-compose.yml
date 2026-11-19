@@ -44,12 +44,27 @@ services:
 
   agent_telegram:
     build: ./agents/agent_telegram
+    networks:
+      - internal_net
+
+  agent_contacts:
+    build: ./agents/agent_contacts
     env_file: .env
     volumes:
       - ./database:/app/database
     networks:
       - internal_net
       - public_net
+
+  agent_whatsapp:
+    build: ./agents/agent_whatsapp
+    networks:
+      - internal_net
+
+  agent_phone:
+    build: ./agents/agent_phone
+    networks:
+      - internal_net
 
   agent_navigation:
     build: ./agents/agent_navigation
