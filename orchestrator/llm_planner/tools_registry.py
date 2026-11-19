@@ -82,5 +82,13 @@ AVAILABLE_TOOLS = [
         "name": "document_query",
         "description": "Busca un PDF en el teléfono del usuario y responde una pregunta sobre él o lo resume. Úsala cuando pida leer, buscar o resumir un documento o PDF (seguro, contrato, receta, factura). Requiere params: 'query' (nombre o palabra del archivo, por ejemplo 'seguro') y 'question' (lo que quiere saber; si solo pide resumirlo, 'Haz un resumen breve').",
     },
+    {
+        "name": "flashlight",
+        "description": "Prende o apaga la linterna del teléfono. Úsala cuando pida prender, encender, apagar la linterna o 'una luz'. Requiere params: 'state' ('on' para prender, 'off' para apagar). No es lo mismo que abrir la cámara.",
+    },
+    {
+        "name": "camera_open",
+        "description": "Abre la cámara del teléfono para tomar una foto. Úsala cuando pida abrir la cámara o tomar una foto. NO sirve para la linterna ni para leer lo que hay en una foto. No requiere params.",
+    },
 
 ]

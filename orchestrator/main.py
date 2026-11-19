@@ -48,6 +48,8 @@ CONTACT_TOOLS = {
 # tool -> mensaje inicial que ve el usuario mientras la app trabaja
 DEVICE_TOOLS = {
     "document_query": "Buscando el documento…",
+    "flashlight": "Un momento…",
+    "camera_open": "Abriendo la cámara…",
 }
 
 

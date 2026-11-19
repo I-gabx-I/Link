@@ -1,6 +1,12 @@
 package com.example.link.device
 
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
+import android.hardware.camera2.CameraAccessException
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.provider.MediaStore
 import com.example.link.data.AssistantReply
 import com.example.link.data.DocumentAccessMode
 import com.example.link.data.DocumentFinder
@@ -22,6 +28,8 @@ class DeviceActions(
     suspend fun run(reply: AssistantReply): AssistantReply =
         when (reply.action) {
             "document_query" -> documentQuery(reply.params["query"].orEmpty(), reply.params["question"].orEmpty())
+            "flashlight" -> flashlight(turnOn = reply.params["state"].orEmpty().lowercase() == "on")
+            "camera_open" -> openCamera()
             else -> AssistantReply(ReplyType.INFO, "Todavía no sé hacer eso en el teléfono.")
         }
 
@@ -52,6 +60,31 @@ class DeviceActions(
         if (bytes.size > MAX_PDF_BYTES) return tooBig()
 
         return repository.sendDocument(question.ifBlank { "Haz un resumen breve" }, found.name, bytes)
+    }
+
+    // Linterna: se usa la primera cámara que tenga flash. No pide ningún permiso.
+    private fun flashlight(turnOn: Boolean): AssistantReply {
+        val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+        return try {
+            val cameraId = manager.cameraIdList.firstOrNull {
+                manager.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            } ?: return AssistantReply(ReplyType.INFO, "Este teléfono no tiene linterna.")
+            manager.setTorchMode(cameraId, turnOn)
+            AssistantReply(ReplyType.RESULT, if (turnOn) "Linterna encendida." else "Linterna apagada.")
+        } catch (e: CameraAccessException) {
+            AssistantReply(ReplyType.ERROR, "No pude usar la linterna ahora. Cierra la cámara si la tienes abierta e intenta de nuevo.")
+        }
+    }
+
+    // Cámara: abre la app de cámara del sistema para tomar una foto (no lee la imagen).
+    private fun openCamera(): AssistantReply {
+        val intent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            context.startActivity(intent)
+            AssistantReply(ReplyType.RESULT, "Abrí la cámara.")
+        } catch (e: ActivityNotFoundException) {
+            AssistantReply(ReplyType.INFO, "No encontré una app de cámara en este teléfono.")
+        }
     }
 
     private fun tooBig() = AssistantReply(
