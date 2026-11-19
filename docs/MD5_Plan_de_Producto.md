@@ -121,6 +121,23 @@ El MD 2 sigue siendo válido como historial. Sus Fases 0 a 4 están terminadas y
 - cámara y fotos
 - archivos del teléfono
 
+**Servicios construidos en `p3-servicios`** (P3 sigue en curso, no está terminada):
+
+| Servicio | Agente (puerto) | Riesgo | Red |
+|---|---|---|---|
+| Contactos con teléfono y Telegram (`contact_add`, `contact_list`; `contact_resolve` es interna) | `agent_contacts` (8012) | 0 | `internal_net` + `public_net` (Firestore) |
+| WhatsApp (`whatsapp_send`) | `agent_whatsapp` (8013) | 3 | `internal_net` |
+| Llamadas (`phone_call`) | `agent_phone` (8014) | 3 | `internal_net` |
+| Telegram (`telegram_send`) | `agent_telegram` (8006) | 3 | `internal_net` (ya no usa Firestore) |
+| Leer y resumir PDF del teléfono (`document_query`) | `agent_file` (8005, capacidad interna `document_extract`) + la app | 0 | `internal_net` |
+| Linterna y cámara (`flashlight`, `camera_open`) | las ejecuta la app (`device_action`, sin agente) | 0 | no aplica |
+| Clima (`weather_get`, Open-Meteo) | `agent_weather` (8015) | 0 | `internal_net` + `public_net` |
+| Lugares guardados (`place_add`, `place_list`) y favoritos de Waze | `agent_places` (8016) + `agent_navigation` | 0 | `internal_net` + `public_net` (Firestore) |
+| Pedir comida por WhatsApp (`food_order`) | usa `agent_whatsapp` | 3 | `internal_net` |
+| Pantalla "Mis notas" | la app (usa `note_list`) | 0 | no aplica |
+
+Detalle de cambios, pruebas y pendientes: `docs/P3_REPORTE_AGENTE.md`.
+
 **Para investigar:** un botón SOS que llame al cuidador y le comparta la ubicación del adulto mayor.
 
 **Definición de Terminado:**

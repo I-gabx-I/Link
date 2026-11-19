@@ -1,0 +1,167 @@
+# Reporte del agente — P3 Servicios
+
+Branch: `p3-servicios`. Un commit local por tarea, **sin push**.
+
+## 1. Resumen
+
+| Tarea | Estado | Commit |
+|---|---|---|
+| T1 Contactos con teléfono, WhatsApp y llamadas | Terminada y probada | `P3 T1` |
+| T2 Leer y resumir PDF del teléfono | Terminada. Backend probado con `curl`; la app compila pero **no se pudo probar en teléfono** | `P3 T2` |
+| T3 Linterna y cámara | Terminada. Backend probado; la app compila, falta probar en teléfono | `P3 T3` |
+| T4 Clima (Open-Meteo) | Terminada y probada con datos reales | `P3 T4` |
+| T5 Lugares guardados + favoritos de Waze | Terminada y probada (el favorito `home` no se probó en vivo, ver §6) | `P3 T5` |
+| T6 Pedir comida por WhatsApp | Terminada y probada | `P3 T6` |
+| T7 Pantalla "Mis notas" | Terminada, compila; falta probar en teléfono | `P3 T7` |
+| T8 Fila "Cerrar sesión" | **Sin cambios: ya existía** (`CaregiverScreens.kt`, `SettingsScreen`, usa `onLogout`, está antes del texto final). Por eso no hay commit | — |
+| Opcional T2: botón "Escuchar" (TTS) | **No hecho** (era opcional; prioricé T5–T7) | — |
+
+Además: este reporte y la sección P3 de `docs/MD5_Plan_de_Producto.md` (servicios construidos; P3 **no** se marca como terminada).
+
+## 2. Archivos creados o modificados, y por qué
+
+### Backend — T1 (contactos)
+- `agents/agent_contacts/*` (nuevo, 8012): guarda y resuelve contactos en `contact_book/{uid}/items/{nombre_normalizado}`. `contact_add` actualiza solo los campos que vienen (`merge`). `contact_resolve` busca en `contact_book` y completa el usuario de Telegram con el mapa viejo `contacts/{uid}`, para que los contactos anteriores sigan funcionando. Es el único agente de este grupo con Firestore.
+- `agents/agent_whatsapp/*` (nuevo, 8013): arma `https://wa.me/<dígitos>?text=<msg>`. Solo `internal_net`.
+- `agents/agent_phone/*` (nuevo, 8014): arma `tel:+<dígitos>`. Solo `internal_net`.
+- `agents/agent_telegram/*`: ahora solo arma el link con el usuario que ya resolvió el Orchestrator. Se quitó `firebase-admin`.
+- `docker-compose.yml`: servicios nuevos; `agent_telegram` pasa a solo `internal_net`, sin `env_file` ni volumen `database`.
+- `orchestrator/main.py`: `CONTACT_TOOLS` y `_resolve_contact_params`. Antes de la política y de pedir confirmación, resuelve el contacto. Si no existe o falta el dato responde `info` con ejemplo de cómo guardarlo (arregla el bug de confirmar algo imposible). Si `agent_contacts` está caído responde `error` sin tumbar el Orchestrator. Textos en `_summarize_action` para WhatsApp y llamada.
+- `orchestrator/policy_engine/policy.py`: `contact_list` 0, `whatsapp_send` 3, `phone_call` 3.
+- `orchestrator/llm_planner/tools_registry.py`: `contact_add` (nombre + teléfono y/o usuario Telegram), `contact_list`, `whatsapp_send`, `phone_call`, `telegram_send` redescrito para distinguir canales.
+
+### Backend — T2 (PDF)
+- `agents/agent_file/main.py`, `capabilities.py`: capacidad `document_extract` (PDF en base64 → texto, tope 30 000 caracteres, indica si se recortó, maneja PDF cifrado o dañado). `file_read` queda igual. Sigue solo en `internal_net`.
+- `orchestrator/llm_planner/planner.py`: `_call_gemini` acepta `as_json=False` y se agregó `answer_from_document`. Reutiliza el mismo cliente y la misma cadena de modelos (no se duplica la API key).
+- `orchestrator/main.py`: `DEVICE_TOOLS` (tipo de respuesta `device_action` sin llamar agentes) y `POST /document` (política → `document_extract` con timeout de 60 s → Gemini solo con el texto; PDF sin texto responde "imagen escaneada").
+- `gateway/main.py`, `gateway/interfaces/app_adapter.py`: `POST /app/document` (multipart). La validación de `X-App-Secret` se extrajo a `_check_app_secret` y la usan ambos endpoints. Límite 10 MB. Timeout de 90 s hacia el Orchestrator.
+- `gateway/requirements.txt`: `python-multipart==0.0.34`.
+- `orchestrator/policy_engine/policy.py`, `tools_registry.py`: `document_query` riesgo 0.
+- App: `data/AppModels.kt` (`DEVICE_ACTION`, `action`, `params`), `data/DocumentsStore.kt` (consentimiento apagado por defecto, modo, URI de carpeta; `SharedPreferences` como `ConnectionStore`), `data/DocumentFinder.kt` (busca PDF por nombre sin tildes/mayúsculas, el más reciente; `DocumentsContract` para una carpeta, `File` para "Todos los archivos"; sin dependencias nuevas), `data/GuardianRepository.kt` (`sendDocument` multipart; error común en `callBackend`), `device/DeviceActions.kt` (ejecuta `device_action`; revisa consentimiento y 10 MB antes de subir), `ui/screens/documents/*` (pantalla Configuración → Documentos), `ui/screens/assistant/*` (muestra "Buscando el documento…" y luego la respuesta en la misma tarjeta), `GuardianApplication.kt`, `navigation/LinkNavigation.kt`, `ui/screens/caregiver/CaregiverScreens.kt` (fila "Documentos"), `AndroidManifest.xml` (`MANAGE_EXTERNAL_STORAGE`, solo se usa si la persona elige "Todos los archivos").
+
+### Backend/App — T3 (linterna y cámara)
+- `orchestrator/main.py` (`DEVICE_TOOLS`), `policy.py`, `tools_registry.py`: `flashlight(state)` y `camera_open()` riesgo 0, con descripciones que las distinguen.
+- `device/DeviceActions.kt`: linterna con `CameraManager.setTorchMode` sobre la primera cámara con `FLASH_INFO_AVAILABLE` (mensaje claro si no hay flash); cámara con `MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA` (mensaje claro si no hay app).
+
+### T4 (clima)
+- `agents/agent_weather/*` (nuevo, 8015, `internal_net` + `public_net`): geocodifica y consulta el pronóstico con `httpx` (timeout 8 s). Sin lugar usa Ciudad de Guatemala. Errores claros.
+- `docker-compose.yml`, `main.py`, `policy.py`, `tools_registry.py`: cableado.
+
+### T5 (lugares)
+- `agents/agent_places/*` (nuevo, 8016): `place_add`, `place_list`, `place_resolve` (interna) en `places/{uid}/items/{nombre_normalizado}`. Ignora "mi/la/el" al inicio para que "mi casa" y "casa" sean lo mismo.
+- `orchestrator/main.py`: `_resolve_place_params` cambia el destino de `navigate_to` y `ride_request` por la dirección guardada. Si no hay coincidencia o el agente está caído, deja el destino tal cual (un servicio caído no debe impedir navegar).
+- `agents/agent_navigation/main.py`: con Waze y destino "casa/home/trabajo/work" que llega sin resolver, usa `https://waze.com/ul?favorite=home|work&navigate=yes`.
+
+### T6 (comida)
+- `orchestrator/main.py`: `food_order(restaurant, order)` se resuelve como contacto (campo `restaurant`), arma el mensaje y al ejecutar se traduce a `whatsapp_send`. No hay agente nuevo. `CONTACT_TOOLS` ahora indica qué parámetro lleva el nombre.
+- `policy.py` (riesgo 3), `tools_registry.py`.
+
+### T7 (notas)
+- `ui/screens/notes/NotesScreen.kt`, `NotesViewModel.kt`; `SeniorScreens.kt` (botón "Mis notas"); `LinkNavigation.kt` (ruta).
+
+## 3. Decisiones de diseño que no estaban en el documento
+1. **`contact_resolve`, `place_resolve` y `document_extract` no están en `RISK_LEVELS` ni en el registry.** Son internas: el LLM no las puede elegir, y si las inventara, la política respondería "herramienta no reconocida".
+2. **Nombre normalizado = minúsculas sin tildes** (y sin "/"), para que "María" y "maria" sean el mismo contacto.
+3. **La resolución del contacto se hace antes de la política**, como pide el documento. Consecuencia menor: un usuario sin permiso sobre `whatsapp_send` ve primero "no tengo guardado a X" si el contacto no existe.
+4. **Geocodificación primero con `countryCode=GT`** y sin país como respaldo, para que "Antigua" sea Antigua Guatemala y no Antigua y Barbuda.
+5. **Lugares: si `agent_places` falla se navega igual.** En contactos, en cambio, se responde error: un mensaje a la persona equivocada es peor que no enviarlo.
+6. **"Mis notas" reutiliza la ruta del chat** (`sendMessage("Muéstrame mis notas")`) y separa las líneas `- …`. Evité crear un endpoint nuevo en el Gateway (no debe tener lógica de negocio). Es frágil si cambia el formato de `note_list`.
+7. **El PDF viaja Gateway → Orchestrator en JSON/base64** (≈13 MB para 10 MB). Es simple y suficiente para el límite actual.
+8. **El texto del PDF se trata como dato, no como instrucciones** (el prompt lo dice). Gemini aquí no tiene herramientas.
+9. **Nombre del archivo en el multipart: solo ASCII** (se reemplaza lo demás por `_`) para no romper el encabezado HTTP.
+10. **T8 sin commit** porque no hubo cambios.
+
+## 4. Versiones y APIs nuevas (con fuente)
+- **`python-multipart==0.0.34`** (Gateway). Versión estable más reciente al consultar PyPI con `pip index versions`; https://pypi.org/project/python-multipart/. Compatible con FastAPI 0.115.0 (verificado: el endpoint funciona).
+- **Open-Meteo** (sin llave):
+  - Geocodificación: `https://geocoding-api.open-meteo.com/v1/search?name=…&count=1&language=es&countryCode=GT` — https://open-meteo.com/en/docs/geocoding-api
+  - Pronóstico: `https://api.open-meteo.com/v1/forecast?latitude=…&longitude=…&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=America/Guatemala&forecast_days=2` — https://open-meteo.com/en/docs (con `daily`, `timezone` es obligatorio).
+  - **Términos** (https://open-meteo.com/en/terms): la API gratuita es **solo para uso no comercial**; límites de 600/min, 5 000/h, 10 000/día; licencia CC-BY 4.0 (atribución). **Si la alianza con Castor's Pizza vuelve comercial la app, hay que pasar al plan de pago o cambiar de proveedor.**
+- **Waze**: `https://waze.com/ul?favorite=home|work&navigate=yes` según el documento de la tarea (no se verificó en fuente nueva).
+- No se agregaron dependencias de Android (ni `androidx.documentfile`). Ninguna versión existente cambió.
+
+## 5. Pruebas hechas
+
+Todas contra `http://localhost:8000/app/message` y `/app/document` con `install_id = agente-pruebas-01`.
+
+**T1**
+- Guardar "Prueba" con "5555 1234" → `50255551234`. ✔
+- WhatsApp → `confirmation`; "sí" → `action_url` `https://wa.me/50255551234?text=Ya%20llegu%C3%A9`. ✔
+- Llamada → `confirmation`; "sí" → `tel:+50255551234`. ✔
+- Telegram con contacto viejo (mapa `contacts/{uid}`, escrito para la prueba) → `https://t.me/lucia_tg?...`. ✔
+- Agregar teléfono a un contacto existente (`+502 4444-9999`) → conserva Telegram y agrega teléfono; "llama a Lucía" (con tilde) funciona. ✔
+- Contacto inexistente y contacto sin teléfono → `info`, **sin pedir confirmación**. ✔
+- `agent_contacts` detenido → `error` "El servicio de contactos no está disponible…", el Orchestrator sigue vivo. ✔
+- `contact_list` → "Tus contactos: Lucia, Prueba." ✔
+- `docker compose config --quiet` sin salida; todos los agentes arriba; puertos de los `Dockerfile` coinciden con `AGENT_URLS` (8012–8016). `sync_permissions` ejecutado tras cada tarea (8 usuarios).
+
+**T2** (PDFs sintéticos creados para la prueba, sin datos personales)
+- "¿Cuál es el número de póliza?" → "AB-123456". ✔ Resumen correcto. ✔
+- Pregunta cuya respuesta no está en el PDF → "El documento no menciona…". ✔
+- PDF sin texto → "Ese PDF parece ser una imagen escaneada…" (`info`). ✔
+- PDF de 11 MB → `error` "Ese PDF es muy grande; puedo leer documentos de hasta 10 MB." ✔
+- Sin `X-App-Secret` → 401. ✔
+- `/app/message` "busca el PDF del seguro y dime el número de póliza" → `device_action` `document_query` con `query=seguro`. ✔
+- La app compila con `.\gradlew.bat assembleDebug`. ✔
+
+**T3**: "prende/apaga la linterna" → `device_action flashlight` con `state` `on`/`off`; "abre la cámara" y "quiero tomar una foto" → `camera_open`. ✔ Compila. ✔
+
+**T4**: "¿va a llover hoy?" → "Hoy en Ciudad de Guatemala: entre 15 °C y 24 °C, 60 % de probabilidad de lluvia. Mañana: …". "¿cómo está el clima en Antigua?" → datos de Antigua Guatemala. Lugar inexistente → error claro. ✔
+
+**T5**: guardar "mi casa", listar, "llévame a casa" (Maps con la dirección), "casa en Waze" (Waze con la dirección), "trabajo en Waze" sin lugar guardado → `favorite=work`, "Cayalá en Waze" → búsqueda normal. ✔
+
+**T6**: restaurante sin guardar → `info`; guardado → `confirmation` "Pedir por WhatsApp a …"; "sí" → `wa.me` con el mensaje del pedido. ✔
+
+**T7**: compila; el mensaje que usa la pantalla devuelve la lista de notas. ✔
+
+**Verificación de regresión (sección 5), repetida al terminar cada tarea (T1–T6)** con `agente-pruebas-01`: calendario → `result`; "quiero ir a Cayalá" → `action_url` de Google Maps; música → YouTube; "anota…" y "qué anoté" → `result`; "pídeme un Uber" → `confirmation` y "sí" → `action_url` de Uber; "juego de sudoku" → Play Store. **Todo respondió bien al final.** Hubo cuatro fallos aislados ("No pude comunicarme con el asistente") en el calendario (T1), el Uber (T4) y las notas (T5); en los logs del Orchestrator aparecía `503 UNAVAILABLE` de Gemini (alta demanda), y **al repetir la misma petición pasó**. Ver §6.
+
+## 6. Problemas conocidos o deuda técnica
+1. **Saturación de Gemini (503).** La cadena de modelos reintenta en serie y puede pasar de los 30 s del Gateway: la app ve "No pude comunicarme con el asistente" aunque el Orchestrator termine (la confirmación pendiente sí queda guardada). Sugerido: subir el timeout del Gateway o reintentar con menos espera.
+2. **No probé nada en un teléfono.** Es obligatorio probar a mano el flujo de PDF, linterna, cámara y notas (ver §7).
+3. **PDF escaneados:** sin OCR; solo se avisa. Hay que decidir si el tema de visión/OCR entra en una fase futura.
+4. **`MANAGE_EXTERNAL_STORAGE`:** Google Play lo restringe a casos concretos y exige declaración. Para publicar, conviene dejar solo el modo "Una carpeta" o justificar el permiso. Solo funciona en Android 11+; en versiones anteriores la pantalla lo avisa.
+5. **Favorito `home` de Waze** no se probó en vivo (comparte código con `work`, que sí). Marcos debe probar el link en un teléfono con Waze.
+6. **Voseo en textos existentes** ("¿Confirmás…", "Respondé…", "Tenés…", "Intentá…") en `orchestrator/main.py` y el Gateway. Mi regla 7 pide tutear; no lo cambié para no tocar comportamiento que ya funcionaba. Los textos nuevos están tuteados.
+7. **Acciones pendientes viejas de `telegram_send`** guardadas antes de este cambio no traen `telegram_username`; si alguien las confirma, el agente responde un error claro.
+8. **"Mis notas" parsea texto.** Si cambia el formato de `note_list` hay que ajustar `NotesViewModel`.
+9. **Datos de prueba en Firestore** bajo `agente-pruebas-01`: contactos (Prueba, Lucía, Restaurante Prueba), lugar "casa", varias notas "esto es una prueba" y un contacto en el mapa viejo `contacts`. No tocan los datos de Marcos.
+10. **`sync_permissions` modificó los permisos de los 8 usuarios existentes** (agregó las herramientas nuevas), como pedía la tarea.
+11. **Archivos sin commitear a propósito:** `.claude/` y `docs/AGENT TASK P3.md` (el documento se llama con espacios, no con guiones bajos como dice el pedido).
+12. El historial de commits de `main` y el branch de Codex **no se tocaron**.
+
+## 7. Pruebas manuales en el teléfono (paso a paso)
+
+**Preparación general:** instalar el APK debug, iniciar sesión, en Configuración → Conexión del asistente poner la URL del backend y tocar "Guardar y comprobar".
+
+**T1 — Contactos, WhatsApp y llamadas**
+1. En "Escribir una solicitud": "Guarda a María, su número es 5555 1234". Debe decir que guardó el teléfono.
+2. "Mándale por WhatsApp a María que ya llegué" → tarjeta de confirmación → "Sí, confirmar" → botón "Abrir" → debe abrir WhatsApp con el mensaje escrito, **sin enviarlo** (la persona toca Enviar).
+3. "Llama a María" → confirmar → "Abrir" → debe abrir el marcador con el número, **sin llamar** hasta tocar el botón verde.
+4. "Mándale un mensaje por WhatsApp a Pedro" (no guardado) → debe explicar cómo guardarlo, sin pedir confirmación.
+
+**T2 — PDF**
+1. Poner un PDF con texto (por ejemplo `seguro.pdf`) en una carpeta del teléfono.
+2. Pedir "busca el PDF del seguro y dime el número de póliza" **sin** activar nada → debe decir que primero active Configuración → Documentos, y no subir nada.
+3. Configuración → Documentos → activar "Permitir que la IA lea mis documentos", dejar "Una carpeta", "Elegir carpeta" y escoger la carpeta del PDF.
+4. Repetir la pregunta → "Buscando el documento…" y luego la respuesta en la misma tarjeta.
+5. Pedir un PDF que no existe → "No encontré un PDF llamado…".
+6. Probar con un PDF de más de 10 MB → mensaje de límite. Con un PDF escaneado (solo imagen) → mensaje de imagen escaneada.
+7. (Android 11+) Elegir "Todos los archivos" → "Ir a conceder el permiso" → conceder → al volver debe decir "Permiso concedido" → repetir la búsqueda con un PDF fuera de la carpeta anterior.
+
+**T3 — Linterna y cámara**
+1. "Prende la linterna" → debe encender y decir "Linterna encendida."; "apaga la linterna" → "Linterna apagada."
+2. "Abre la cámara" → debe abrir la cámara del sistema.
+3. En un teléfono o emulador sin flash/sin cámara debe salir el mensaje claro correspondiente.
+
+**T4 — Clima**: "¿Va a llover hoy?" y "¿Cómo está el clima en Antigua?" → texto con hoy y mañana.
+
+**T5 — Lugares y Waze**
+1. "Guarda mi casa: 5a avenida 10-20 zona 14", luego "llévame a casa" → "Abrir" → debe abrir Google Maps con esa dirección.
+2. Sin lugar "casa" guardado, "quiero ir a casa en Waze" → debe abrir el favorito Casa de Waze (hay que tener Casa configurado en Waze).
+
+**T6 — Comida**: guardar "Castor's" como contacto con su número real; pedir "quiero una pizza grande de pepperoni de Castor's" → confirmar → "Abrir" → WhatsApp con el pedido listo, sin enviar. (No se inventó ni buscó ningún número.)
+
+**T7 — Mis notas**: decir "anota que compré pan"; ir al modo adulto mayor → "Mis notas" → debe listar la nota; "Actualizar" recarga.
+
+**T8 — Cerrar sesión**: Configuración → "Cerrar sesión" → debe volver al login.
