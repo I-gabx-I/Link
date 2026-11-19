@@ -19,6 +19,7 @@ RISK_LEVELS = {
     "file_read": 0,
     "contact_add": 0,
     "contact_list": 0,
+    "contact_import": 0,
     "telegram_send": 3,
     "whatsapp_send": 3,
     "phone_call": 3,

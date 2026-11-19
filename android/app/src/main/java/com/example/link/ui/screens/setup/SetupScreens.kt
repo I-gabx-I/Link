@@ -155,7 +155,7 @@ private fun FormField(label: String, value: String, onValueChange: (String) -> U
 }
 
 @Composable
-fun ContactsScreen(onBack: () -> Unit, onContinue: () -> Unit) {
+fun ContactsScreen(importViewModel: ContactsImportViewModel, onBack: () -> Unit, onContinue: () -> Unit) {
     var extraContact by remember { mutableStateOf(false) }
     SetupScaffold(
         step = 3,
@@ -165,6 +165,8 @@ fun ContactsScreen(onBack: () -> Unit, onContinue: () -> Unit) {
         onBack = onBack
     ) {
         ContactsContent(extraContact = extraContact, onAdd = { extraContact = true })
+        Spacer(Modifier.height(22.dp))
+        ContactsImportSection(importViewModel)
         Spacer(Modifier.height(22.dp))
         InfoPanel("Tú decides quién aparece aquí", "Los contactos se pueden editar después.")
     }
@@ -316,10 +318,12 @@ private fun SummaryLine(text: String) {
 }
 
 @Composable
-fun ContactsSettingsScreen(onBack: () -> Unit) {
+fun ContactsSettingsScreen(importViewModel: ContactsImportViewModel, onBack: () -> Unit) {
     var extraContact by remember { mutableStateOf(false) }
     SettingsDetailScaffold("Contactos importantes", "Personas con quienes Don Carlos puede comunicarse.", onBack) {
         ContactsContent(extraContact, onAdd = { extraContact = true })
+        Spacer(Modifier.height(22.dp))
+        ContactsImportSection(importViewModel)
     }
 }
 

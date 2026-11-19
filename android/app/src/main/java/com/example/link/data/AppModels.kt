@@ -28,4 +28,19 @@ data class AssistantReply(
     @SerialName("action_url") val actionUrl: String? = null,
     val action: String? = null,
     val params: Map<String, String> = emptyMap(),
+    // Solo en la respuesta de /app/contacts/import
+    val imported: Int = 0,
+    val skipped: Int = 0,
+)
+
+@Serializable
+data class ImportedContact(
+    val name: String,
+    val phone: String,
+)
+
+@Serializable
+data class ContactsImportRequest(
+    @SerialName("install_id") val installId: String,
+    val contacts: List<ImportedContact>,
 )

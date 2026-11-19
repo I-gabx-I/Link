@@ -30,6 +30,7 @@ import com.example.link.ui.screens.setup.AccountTypeScreen
 import com.example.link.ui.screens.setup.AppsScreen
 import com.example.link.ui.screens.setup.AppsSettingsScreen
 import com.example.link.ui.screens.setup.CompleteScreen
+import com.example.link.ui.screens.setup.ContactsImportViewModel
 import com.example.link.ui.screens.setup.ContactsScreen
 import com.example.link.ui.screens.setup.ContactsSettingsScreen
 import com.example.link.ui.screens.setup.PermissionsScreen
@@ -88,6 +89,7 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
         }
         composable(Routes.Contacts) {
             ContactsScreen(
+                importViewModel = viewModel { ContactsImportViewModel(app.phoneContactsReader, app.repository) },
                 onBack = { navController.popBackStack() },
                 onContinue = { navController.navigate(Routes.Apps) }
             )
@@ -156,7 +158,10 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
             )
         }
         composable(Routes.SettingsContacts) {
-            ContactsSettingsScreen(onBack = { navController.popBackStack() })
+            ContactsSettingsScreen(
+                importViewModel = viewModel { ContactsImportViewModel(app.phoneContactsReader, app.repository) },
+                onBack = { navController.popBackStack() }
+            )
         }
         composable(Routes.SettingsApps) {
             AppsSettingsScreen(onBack = { navController.popBackStack() })

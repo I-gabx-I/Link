@@ -21,6 +21,7 @@ AGENT_URLS = {
     "contact_add": "http://agent_contacts:8012",
     "contact_list": "http://agent_contacts:8012",
     "contact_resolve": "http://agent_contacts:8012",
+    "contact_import": "http://agent_contacts:8012",
     "telegram_send": "http://agent_telegram:8006",
     "whatsapp_send": "http://agent_whatsapp:8013",
     "phone_call": "http://agent_phone:8014",
@@ -76,6 +77,19 @@ EXTRA_ACTIONS_NOTE_PENDING = "Primero confirma esto; para lo demás, pídemelo d
 class IncomingMessage(BaseModel):
     message: str
     internal_user_id: str
+
+
+MAX_IMPORT_CONTACTS = 200
+
+
+class ImportedContact(BaseModel):
+    name: str
+    phone: str
+
+
+class ContactsImportRequest(BaseModel):
+    internal_user_id: str
+    contacts: list[ImportedContact]
 
 
 class DocumentRequest(BaseModel):
@@ -164,6 +178,16 @@ async def _resolve_contact_params(tool: str, params: dict, internal_user_id: str
         }
     if "error" in contact:
         return None, {"type": "error", "reply": f"No pude revisar tus contactos: {contact['error']}"}
+    if contact.get("ambiguous"):
+        # Con la agenda completa hay nombres repetidos: no se elige solo ni se pide confirmación
+        options = contact["ambiguous"]
+        shown = ", ".join(options[:5]) + (" y otros" if len(options) > 5 else "")
+        action = "llamo" if tool == "phone_call" else "le escribo"
+        return None, {
+            "type": "info",
+            "reply": f"Tengo varios contactos llamados {name}: {shown}. ¿A cuál {action}? "
+                     f"Dime el nombre completo.",
+        }
     if not contact.get("found"):
         return None, {
             "type": "info",
@@ -290,6 +314,40 @@ async def _handle_decision(decision: dict, msg: IncomingMessage) -> dict:
         return {"type": "info", "reply": answer}
 
     return await _execute_tool(tool, params, msg.internal_user_id)
+
+
+@app.post("/contacts/import")
+async def contacts_import(req: ContactsImportRequest):
+    """Importa un lote de contactos del teléfono. Pasa por el Policy Engine y por agent_contacts."""
+    if len(req.contacts) > MAX_IMPORT_CONTACTS:
+        return {"type": "error", "reply": f"Envía los contactos en grupos de máximo {MAX_IMPORT_CONTACTS}."}
+    # Importar contactos es agregar contactos: se valida el mismo permiso que contact_add
+    policy = policy_evaluate("contact_add", req.internal_user_id)
+    if policy["allowed"] is not True:
+        return {"type": "denied", "reply": "No tienes permiso otorgado para guardar contactos en este momento."}
+
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            r = await client.post(
+                f"{AGENT_URLS['contact_import']}/execute",
+                json={
+                    "tool": "contact_import",
+                    "params": {"contacts": [c.model_dump() for c in req.contacts]},
+                    "internal_user_id": req.internal_user_id,
+                },
+            )
+        result = r.json()
+    except (httpx.HTTPError, ValueError):
+        return {"type": "error", "reply": "El servicio de contactos no está disponible en este momento. Intenta de nuevo en unos minutos."}
+
+    if "error" in result:
+        return {"type": "error", "reply": result["error"]}
+    return {
+        "type": "result",
+        "reply": result.get("result", ""),
+        "imported": result.get("imported", 0),
+        "skipped": result.get("skipped", 0),
+    }
 
 
 @app.post("/document")

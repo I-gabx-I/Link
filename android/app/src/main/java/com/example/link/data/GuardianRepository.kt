@@ -56,6 +56,16 @@ class GuardianRepository(private val store: ConnectionStore) {
             }
         }
 
+    // Importa un lote de contactos del teléfono (el Gateway admite hasta 200 por llamada)
+    suspend fun importContacts(contacts: List<ImportedContact>): AssistantReply =
+        callBackend {
+            client.post("${store.baseUrl.trimEnd('/')}/app/contacts/import") {
+                header("X-App-Secret", store.appSecret)
+                contentType(ContentType.Application.Json)
+                setBody(ContactsImportRequest(store.installId, contacts))
+            }
+        }
+
     // Sube un PDF del teléfono para que el asistente responda una pregunta sobre él.
     suspend fun sendDocument(question: String, filename: String, bytes: ByteArray): AssistantReply =
         callBackend {

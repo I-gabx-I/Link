@@ -40,3 +40,18 @@ async def handle_app_document(install_id: str, question: str, filename: str, con
             return response.json()
     except httpx.HTTPError:
         return {"type": "error", "reply": "No pude comunicarme con el asistente para leer el documento. Intenta de nuevo."}
+
+
+async def handle_contacts_import(install_id: str, contacts: list[dict]) -> dict:
+    internal_user_id = resolve_app_user(install_id)
+
+    try:
+        async with httpx.AsyncClient(timeout=45.0) as client:
+            response = await client.post(
+                f"{ORCHESTRATOR_URL}/contacts/import",
+                json={"internal_user_id": internal_user_id, "contacts": contacts},
+            )
+            response.raise_for_status()
+            return response.json()
+    except httpx.HTTPError:
+        return {"type": "error", "reply": "No pude comunicarme con el asistente para importar los contactos. Intenta de nuevo."}

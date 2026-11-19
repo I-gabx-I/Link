@@ -5,6 +5,7 @@ import com.example.link.data.AuthRepository
 import com.example.link.data.ConnectionStore
 import com.example.link.data.DocumentsStore
 import com.example.link.data.GuardianRepository
+import com.example.link.data.PhoneContactsReader
 import com.example.link.device.DeviceActions
 
 class GuardianApplication : Application() {
@@ -18,6 +19,8 @@ class GuardianApplication : Application() {
         private set
     lateinit var deviceActions: DeviceActions
         private set
+    lateinit var phoneContactsReader: PhoneContactsReader
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -26,5 +29,6 @@ class GuardianApplication : Application() {
         authRepository = AuthRepository()
         documentsStore = DocumentsStore(this)
         deviceActions = DeviceActions(this, documentsStore, repository)
+        phoneContactsReader = PhoneContactsReader(this)
     }
 }

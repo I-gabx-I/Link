@@ -140,6 +140,8 @@ Robustez (T9): el planner recorre la cadena de modelos de Gemini con presupuesto
 
 Si el LLM devuelve una lista de acciones (pedidos dobles), se ejecuta solo la primera y se avisa; una salida ilegible responde "No te entendí bien", nunca un 500.
 
+Importar contactos (T11): la app lee la agenda (`READ_CONTACTS`) y la sube en lotes de 200 a `/app/contacts/import` → Orchestrator → `agent_contacts` (`contact_import`, riesgo 0, `internal_net` + `public_net`), con consentimiento explícito. Importar todo es lo predeterminado; hay selector con buscador. Con nombres repetidos el asistente pregunta a cuál contacto se refiere en vez de elegir.
+
 Voz (T10, adelanto de P5): `SpeechEngine`/`AndroidSpeechEngine` (SpeechRecognizer, español, texto en vivo, permiso de micrófono con explicación) y respuesta hablada con TextToSpeech; el botón HABLAR usa la voz real por el mismo flujo que "Escribir una solicitud". `SpeechEngine` permite cambiar luego a Gemini sin tocar las pantallas. Sin probar en teléfono todavía.
 
 Detalle de cambios, pruebas y pendientes: `docs/P3_REPORTE_AGENTE.md`.

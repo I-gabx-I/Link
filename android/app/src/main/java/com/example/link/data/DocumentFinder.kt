@@ -8,7 +8,6 @@ import android.provider.DocumentsContract
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
-import java.text.Normalizer
 
 class FoundDocument(
     val name: String,
@@ -34,7 +33,7 @@ class FoundDocument(
 class DocumentFinder(private val context: Context) {
 
     fun find(query: String, mode: DocumentAccessMode, folderUri: String?): FoundDocument? {
-        val wanted = normalize(query)
+        val wanted = query.normalizedForSearch()
         if (wanted.isEmpty()) return null
         return when (mode) {
             DocumentAccessMode.FOLDER -> folderUri?.let { searchTree(Uri.parse(it), wanted) }
@@ -67,7 +66,7 @@ class DocumentFinder(private val context: Context) {
                     val mime = it.getString(2)
                     if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
                         pendingFolders.add(id)
-                    } else if (isPdf(name, mime) && normalize(name).contains(wanted)) {
+                    } else if (isPdf(name, mime) && name.normalizedForSearch().contains(wanted)) {
                         val modified = if (it.isNull(3)) 0L else it.getLong(3)
                         val current = best
                         if (current == null || modified > current.lastModified) {
@@ -89,7 +88,7 @@ class DocumentFinder(private val context: Context) {
             .maxDepth(MAX_DEPTH)
             .onEnter { it.name != "Android" } // datos privados de otras apps: no se pueden leer
             .take(MAX_ENTRIES)
-            .filter { it.isFile && isPdf(it.name, null) && normalize(it.name).contains(wanted) }
+            .filter { it.isFile && isPdf(it.name, null) && it.name.normalizedForSearch().contains(wanted) }
             .maxByOrNull { it.lastModified() }
             ?: return null
         return best.toFoundDocument()
@@ -99,12 +98,6 @@ class DocumentFinder(private val context: Context) {
 
     private fun isPdf(name: String, mime: String?) =
         mime == "application/pdf" || name.endsWith(".pdf", ignoreCase = true)
-
-    // Minúsculas y sin tildes, para que "póliza" y "poliza" coincidan.
-    private fun normalize(text: String): String =
-        Normalizer.normalize(text.trim(), Normalizer.Form.NFD)
-            .replace(Regex("\\p{Mn}+"), "")
-            .lowercase()
 
     companion object {
         private const val MAX_ENTRIES = 20_000 // tope para no recorrer el teléfono entero sin fin

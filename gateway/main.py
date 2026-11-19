@@ -4,7 +4,7 @@ from fastapi import FastAPI, Request, Header, HTTPException, UploadFile, File, F
 from pydantic import BaseModel
 from dotenv import load_dotenv
 from interfaces.telegram_adapter import handle_update
-from interfaces.app_adapter import handle_app_message, handle_app_document
+from interfaces.app_adapter import handle_app_message, handle_app_document, handle_contacts_import
 
 load_dotenv()
 
@@ -14,11 +14,22 @@ app = FastAPI(title="Gateway")
 
 
 MAX_DOCUMENT_BYTES = 10 * 1024 * 1024  # 10 MB
+MAX_IMPORT_CONTACTS = 200  # contactos por llamada de importación
 
 
 class AppMessage(BaseModel):
     install_id: str
     message: str
+
+
+class ContactIn(BaseModel):
+    name: str
+    phone: str
+
+
+class ContactsImport(BaseModel):
+    install_id: str
+    contacts: list[ContactIn]
 
 
 @app.get("/")
@@ -56,3 +67,11 @@ async def app_document(
     if len(content) > MAX_DOCUMENT_BYTES:
         return {"type": "error", "reply": "Ese PDF es muy grande; puedo leer documentos de hasta 10 MB."}
     return await handle_app_document(install_id, question, file.filename or "documento.pdf", content)
+
+
+@app.post("/app/contacts/import")
+async def app_contacts_import(body: ContactsImport, x_app_secret: str = Header(default="")):
+    _check_app_secret(x_app_secret)
+    if len(body.contacts) > MAX_IMPORT_CONTACTS:
+        return {"type": "error", "reply": f"Envía los contactos en grupos de máximo {MAX_IMPORT_CONTACTS}."}
+    return await handle_contacts_import(body.install_id, [c.model_dump() for c in body.contacts])

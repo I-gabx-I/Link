@@ -17,6 +17,8 @@ db = firestore.client()
 app = FastAPI(title="ContactsAgent")
 
 COUNTRY_CODE_GT = "502"
+MAX_IMPORT = 500  # tope de un batch de Firestore; el Gateway ya limita a 200 por llamada
+MAX_LISTED = 30
 
 
 class ExecuteRequest(BaseModel):
@@ -44,16 +46,13 @@ def _items(internal_user_id: str):
     return db.collection("contact_book").document(internal_user_id).collection("items")
 
 
-def _legacy_telegram_username(internal_user_id: str, name: str):
-    """Contactos viejos: contacts/{uid} era un mapa nombre -> usuario de Telegram."""
+def _legacy_contacts(internal_user_id: str) -> dict:
+    """Contactos viejos: contacts/{uid} era un mapa nombre -> usuario de Telegram.
+    Se devuelve como {nombre_normalizado: (nombre, usuario)}."""
     doc = db.collection("contacts").document(internal_user_id).get()
     if not doc.exists:
-        return None
-    wanted = _normalize_name(name)
-    for old_name, username in doc.to_dict().items():
-        if _normalize_name(old_name) == wanted:
-            return username
-    return None
+        return {}
+    return {_normalize_name(old): (old, username) for old, username in doc.to_dict().items()}
 
 
 def _add_contact(internal_user_id: str, p: dict) -> dict:
@@ -82,36 +81,99 @@ def _add_contact(internal_user_id: str, p: dict) -> dict:
     return {"result": f"Guardé a {name} con {' y '.join(saved)}."}
 
 
+def _import_contacts(internal_user_id: str, contacts) -> dict:
+    """Importa la agenda del teléfono en un solo batch. Volver a importar actualiza, no duplica."""
+    if not isinstance(contacts, list):
+        return {"error": "La lista de contactos no es válida."}
+    if len(contacts) > MAX_IMPORT:
+        return {"error": f"Son demasiados contactos de una vez (máximo {MAX_IMPORT})."}
+
+    valid = {}  # nombre_normalizado -> datos; si el mismo nombre viene dos veces, gana el último
+    skipped = 0
+    for c in contacts:
+        name = str(c.get("name") or "").strip() if isinstance(c, dict) else ""
+        phone = _normalize_phone(str(c.get("phone") or "")) if isinstance(c, dict) else None
+        doc_id = _normalize_name(name)
+        if not doc_id or not phone:
+            skipped += 1
+            continue
+        valid[doc_id] = {"name": name, "phone": phone}
+
+    if valid:
+        batch = db.batch()
+        for doc_id, data in valid.items():
+            # merge=True actualiza nombre y teléfono sin borrar, por ejemplo, el usuario de Telegram
+            batch.set(_items(internal_user_id).document(doc_id), data, merge=True)
+        batch.commit()
+    return {
+        "result": f"Importé {len(valid)} contactos; {skipped} no tenían un número válido.",
+        "imported": len(valid),
+        "skipped": skipped,
+    }
+
+
 def _list_contacts(internal_user_id: str) -> dict:
     names = {}
     for d in _items(internal_user_id).stream():
         names[d.id] = d.to_dict().get("name", d.id)
-    legacy = db.collection("contacts").document(internal_user_id).get()
-    if legacy.exists:
-        for old_name in legacy.to_dict():
-            names.setdefault(_normalize_name(old_name), old_name.title())
+    for norm, (old_name, _username) in _legacy_contacts(internal_user_id).items():
+        names.setdefault(norm, old_name.title())
     if not names:
         return {"result": "Todavía no tienes contactos guardados."}
-    return {"result": "Tus contactos: " + ", ".join(sorted(names.values())) + "."}
+    ordered = sorted(names.values())
+    shown = ", ".join(ordered[:MAX_LISTED])
+    more = f" y {len(ordered) - MAX_LISTED} más" if len(ordered) > MAX_LISTED else ""
+    return {"result": f"Tus contactos: {shown}{more}."}
 
 
-def _resolve_contact(internal_user_id: str, name: str) -> dict:
-    """Busca primero en contact_book y completa con el mapa viejo si falta el usuario de Telegram."""
-    doc = _items(internal_user_id).document(_normalize_name(name)).get()
-    contact = doc.to_dict() if doc.exists else {}
-    if not contact.get("telegram_username"):
-        old_username = _legacy_telegram_username(internal_user_id, name)
-        if old_username:
-            contact["telegram_username"] = old_username
-            contact.setdefault("name", name.strip())
+def _contact_reply(display_name: str, book_data: dict, legacy_username):
+    """Une el contacto de contact_book con el usuario de Telegram del mapa viejo, si falta."""
+    contact = dict(book_data or {})
+    if not contact.get("telegram_username") and legacy_username:
+        contact["telegram_username"] = legacy_username
     if not contact:
         return {"found": False}
     return {
         "found": True,
-        "name": contact.get("name", name.strip()),
+        "name": contact.get("name", display_name),
         "phone": contact.get("phone"),
         "telegram_username": contact.get("telegram_username"),
     }
+
+
+def _resolve_contact(internal_user_id: str, name: str) -> dict:
+    """Resuelve un contacto por nombre.
+
+    1) Coincidencia exacta del nombre completo.
+    2) Si no hay, contactos cuyo nombre CONTENGA lo pedido. Con una sola coincidencia se usa;
+       con varias NO se elige: se devuelve la lista (`ambiguous`) para que el Orchestrator pregunte.
+    """
+    wanted = _normalize_name(name)
+    if not wanted:
+        return {"found": False}
+    legacy = _legacy_contacts(internal_user_id)
+
+    doc = _items(internal_user_id).document(wanted).get()
+    if doc.exists or wanted in legacy:
+        legacy_username = legacy.get(wanted, (None, None))[1]
+        return _contact_reply(name.strip(), doc.to_dict() if doc.exists else {}, legacy_username)
+
+    # Sin coincidencia exacta: buscar por "contiene" en la agenda y en el mapa viejo
+    book = {d.id: d.to_dict() for d in _items(internal_user_id).stream()}
+    matches = {}  # nombre_normalizado -> nombre para mostrar
+    for doc_id, data in book.items():
+        if wanted in _normalize_name(data.get("name", doc_id)):
+            matches[doc_id] = data.get("name", doc_id)
+    for norm, (old_name, _username) in legacy.items():
+        if wanted in norm and norm not in matches:
+            matches[norm] = old_name.title()
+
+    if not matches:
+        return {"found": False}
+    if len(matches) > 1:
+        return {"found": False, "ambiguous": sorted(matches.values())}
+    only_id, only_name = next(iter(matches.items()))
+    return _contact_reply(only_name, book.get(only_id, {}), legacy.get(only_id, (None, None))[1])
 
 
 @app.get("/")
@@ -124,6 +186,8 @@ def execute(req: ExecuteRequest):
     try:
         if req.tool == "contact_add":
             return _add_contact(req.internal_user_id, req.params)
+        if req.tool == "contact_import":
+            return _import_contacts(req.internal_user_id, req.params.get("contacts"))
         if req.tool == "contact_list":
             return _list_contacts(req.internal_user_id)
         if req.tool == "contact_resolve":

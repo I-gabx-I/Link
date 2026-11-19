@@ -16,6 +16,7 @@ Branch: `p3-servicios`. Un commit local por tarea, **sin push**.
 | T8 Fila "Cerrar sesión" | **Sin cambios: ya existía** (`CaregiverScreens.kt`, `SettingsScreen`, usa `onLogout`, está antes del texto final). Por eso no hay commit | — |
 | Fix: el planner devolvía una lista (500 en `/process`) | Corregido y probado (ver §8) | `P3 fix` |
 | T9 Robustez ante 503/UNAVAILABLE de Gemini | Terminada y probada (ver §8) | `P3 T9` |
+| T11 Importar contactos del teléfono | Backend probado; app compila, **sin probar en teléfono** (ver §8) | `P3 T11` |
 | T10 Voz nativa en la app | Terminada; compila, **sin probar en teléfono** (ver §8) | `P3 T10` |
 | Opcional T2: botón "Escuchar" (TTS) | Hecho dentro de T10 | `P3 T10` |
 
@@ -262,3 +263,56 @@ Todas contra `http://localhost:8000/app/message` y `/app/document` con `install_
 - `/process` real con la salida del LLM simulada (sin llamar a Gemini): lista `[contact_add, whatsapp_send]` → `result` "Guardé a Juan… Hice lo primero que pediste; para lo demás, pídemelo de nuevo."; lista de basura, lista vacía, dict sin `tool` y `null` → `info` "No te entendí bien…".
 - Con Gemini real por el Gateway: "guarda a Juan, su número es 5555 1234, y mándale por WhatsApp que hola" → "Guardé a Juan con teléfono 50255551234. Hice lo primero que pediste…". "llama a Juan y mándale un WhatsApp a Juan que ya voy" → `confirmation` "Llamar a Juan." con el aviso de confirmación. (Una de las llamadas cayó en "saturado" por un 503 real de Gemini: ahora llega como `error` claro, no como 500.)
 - **Regresión** (ahora con el caso de Juan como primer elemento): calendario, Cayalá (Maps), música (YouTube), anota/qué anoté, Uber (confirmación y "sí" con `action_url` de Uber) y sudoku (Play Store) → todo `result`/`confirmation` correcto. Dos mensajes cayeron en "saturado" (503 real) y pasaron al repetirlos.
+
+### T11 — Importar contactos del teléfono
+
+**Estado:** backend probado; la app compila con `.\gradlew.bat assembleDebug` pero **no se pudo probar en un teléfono** (pruebas manuales abajo).
+
+**Qué cambió y por qué**
+
+Backend
+- `agents/agent_contacts/main.py`, `capabilities.py`:
+  - Capacidad nueva `contact_import(contacts)` (declarada en `capabilities.py`): normaliza nombre y teléfono con **las mismas funciones** que `contact_add`, descarta los que no tienen nombre o tienen número inválido (los cuenta como `skipped`) y escribe todo con **un batch de Firestore** sobre `contact_book/{uid}/items/{nombre_normalizado}`. Usa `set(..., merge=True)`: **volver a importar actualiza, no duplica**, y si el contacto ya existía se actualiza el teléfono **sin borrar el usuario de Telegram**. Si el mismo nombre viene dos veces en el lote, gana el último.
+  - `contact_resolve` ahora busca **primero coincidencia exacta del nombre completo** (en `contact_book` y en el mapa viejo) y, si no hay, contactos cuyo nombre **contenga** lo pedido. Con una sola coincidencia la usa; con varias **no elige**: devuelve `{"found": false, "ambiguous": [nombres]}`.
+  - `contact_list` muestra como máximo 30 nombres y "y N más" (con la agenda completa la lista sería enorme).
+- `orchestrator/main.py`: `POST /contacts/import`. Valida el permiso `contact_add` con el Policy Engine y llama a `agent_contacts` (`contact_import`); nunca del Gateway al agente. Máximo 200 por llamada. `_resolve_contact_params`, cuando hay ambigüedad, responde `info` con hasta 5 nombres completos y "y otros" si hay más: "Tengo varios contactos llamados María: María López, María Pérez. ¿A cuál le escribo? Dime el nombre completo." **No pide confirmación ni elige solo.** Aplica a `whatsapp_send`, `phone_call`, `telegram_send` (y `food_order`, que usa el mismo mecanismo; para llamadas dice "¿A cuál llamo?").
+- `orchestrator/policy_engine/policy.py`: `contact_import` riesgo 0 (se declara por la regla de que toda capacidad va en `RISK_LEVELS`; el permiso que se valida en el endpoint es `contact_add`, como se pidió). `sync_permissions` ejecutado (9 usuarios).
+- `gateway/main.py`, `gateway/interfaces/app_adapter.py`: `POST /app/contacts/import` con la misma validación de secreto (`_check_app_secret`), lista de `{name, phone}`, máximo 200 por llamada (si no, `error`), y reenvío al Orchestrator. Sin lógica de negocio.
+
+App
+- `data/PhoneContactsReader.kt` (nuevo): lee la agenda con `ContactsContract` (nombre y número); si un contacto tiene varios números toma el **móvil** o, si no hay, el primero.
+- `data/TextUtils.kt` (nuevo): `normalizedForSearch()` (minúsculas y sin tildes). `DocumentFinder` ahora la usa en vez de su copia privada.
+- `data/AppModels.kt`, `GuardianRepository.kt`: `importContacts(lote)` (toda la red pasa por `GuardianRepository`); `AssistantReply` suma `imported` y `skipped`.
+- `ui/screens/setup/ContactsImportViewModel.kt` (nuevo): máquina de estados del flujo: permiso → (selector) → consentimiento → lectura → envío en **lotes de 200** con progreso → resultado. Si un lote falla, se detiene y dice cuántos alcanzó a importar (reintentar es seguro: no duplica).
+- `ui/screens/setup/ContactsImportSection.kt` (nuevo): bloque "Importar desde el teléfono" con el botón principal **"Importar todos mis contactos"**, el secundario **"Elegir cuáles importar"** (pantalla completa con buscador por nombre o número, casillas, "Marcar los que se ven" y "Quitar marcas"), barra de progreso y resultado ("Importé 342 contactos; 5 no tenían un número válido."). Diálogo de **explicación antes del permiso del sistema** y diálogo de **consentimiento** con el texto pedido (Aceptar/Cancelar).
+- `ui/screens/setup/SetupScreens.kt`, `navigation/LinkNavigation.kt`, `GuardianApplication.kt`: el bloque se agregó a `ContactsScreen` (configuración inicial) y a `ContactsSettingsScreen` (Configuración → Contactos), debajo de las tarjetas del mockup, que no se tocaron.
+- `AndroidManifest.xml`: `READ_CONTACTS`.
+
+**Decisiones**
+1. **El consentimiento se pide justo antes de subir**, en ambos caminos. En "Elegir cuáles" la persona primero ve su propia lista (todo local, no se sube nada) y el consentimiento aparece al tocar "Importar (N)". Sin aceptar, no sale nada del teléfono.
+2. **Dos contactos con exactamente el mismo nombre completo se funden en uno** (el id es el nombre normalizado, como ya era el modelo): gana el último. Es la consecuencia del modelo `contact_book` por nombre; si en la práctica molesta, habría que cambiar el id.
+3. `contact_resolve` lee **toda** la agenda del usuario solo cuando no hay coincidencia exacta. Con miles de contactos eso son muchas lecturas de Firestore por consulta: es aceptable hoy, pero conviene indexar en una fase posterior.
+4. Si la persona dice un nombre parcial con **una sola** coincidencia ("llama a Pérez" → María Pérez), se usa sin preguntar; el resumen de la confirmación muestra el nombre completo para que lo verifique.
+5. El texto de resultado ("Importé N contactos; M no tenían un número válido.") lo arma la app sumando los lotes.
+
+**Pruebas del backend** (`/app/contacts/import` y `/app/message`, `install_id` de pruebas)
+- Importar 6 filas: María López, María Pérez, un número inválido ("abc"), un nombre vacío, y Ana Ruiz dos veces → "Importé 3 contactos; 2 no tenían un número válido." (gana el último Ana: `…9999`). ✔
+- Más de 200 contactos → `error` "Envía los contactos en grupos de máximo 200." ✔ Sin secreto → 401. ✔
+- "mándale por WhatsApp a María que hola" → `info` "Tengo varios contactos llamados María: María López, María Pérez. ¿A cuál le escribo? Dime el nombre completo." (**sin confirmación**). ✔
+- "…a María López que hola" → confirmación normal; "sí" → `https://wa.me/50255551111?text=hola`. ✔
+- "llama a Ana" (una sola coincidencia parcial) → confirmación "Llamar a Ana Ruiz"; `tel:+50255559999`. ✔
+- **Reimportar actualiza sin duplicar y conserva Telegram:** a María Pérez le guardé `@mperez`, la reimporté con otro teléfono → "llama a Pérez" usa el teléfono nuevo y "mándale un mensaje por Telegram a María Pérez" sigue dando `https://t.me/mperez?...`; la lista de contactos no creció. ✔
+- Más de 5 coincidencias ("Rosa" con 6 "Rosa María X") → lista 5 nombres y "y otros". ✔
+- Regresión completa (incluye el caso de Juan y WhatsApp/llamadas): todo bien; dos mensajes cayeron en "saturado" (503 real de Gemini) y pasaron al repetirlos.
+
+**Pruebas manuales en el teléfono (T11)**
+1. Instalar el APK; en el teléfono tener contactos de prueba, incluyendo dos o más con el mismo primer nombre (por ejemplo "María López" y "María Pérez"), uno con varios números (uno de tipo móvil) y uno sin número.
+2. Ir a Configuración → Contactos (o a la configuración inicial, paso de contactos). Debe verse el bloque "Importar desde el teléfono" debajo de las tarjetas.
+3. **Permiso:** tocar "Importar todos mis contactos" → primero un diálogo propio "Permiso para leer tus contactos" (explicación) → "Continuar" → diálogo del sistema. Probar **denegar**: debe salir un mensaje claro y la pantalla debe seguir funcionando (se puede continuar sin importar). Tocar de nuevo y **permitir**.
+4. **Consentimiento:** debe aparecer "Se guardarán los nombres y números de tus contactos para que Guardian pueda llamarlos o escribirles. Puedes volver a importarlos cuando quieras." Tocar **Cancelar** → no debe subirse nada (el backend no recibe llamadas). Repetir y tocar **Aceptar**.
+5. **Progreso y resultado:** debe mostrar "Importando… N de M" con la barra y al final "Importé N contactos; X no tenían un número válido." Con más de 200 contactos debe avanzar en tramos de 200.
+6. **Elegir cuáles:** tocar "Elegir cuáles importar" → lista con buscador (escribir "maria" debe encontrar "María", sin importar tildes) y casillas; "Marcar los que se ven" y "Quitar marcas"; el botón "Importar (N)" solo se activa con selección → consentimiento → resultado con N contactos.
+7. **Reimportar:** repetir "Importar todos" → el resultado debe ser parecido y en el asistente no deben aparecer contactos duplicados ("¿qué contactos tengo?").
+8. **Número elegido:** el contacto con varios números debe quedar con el móvil (probar "llama a <ese contacto>" y comprobar que el marcador abre con el móvil).
+9. **Ambigüedad por voz o texto:** "Mándale por WhatsApp a María que hola" → debe responder listando "María López, María Pérez…" y **no** pedir confirmación; repetir con el nombre completo → confirmación y botón "Abrir".
+10. Fallo de red a mitad de importación (apagar datos durante una importación grande): debe mostrar el error y cuántos alcanzó a importar; reintentar no duplica.
