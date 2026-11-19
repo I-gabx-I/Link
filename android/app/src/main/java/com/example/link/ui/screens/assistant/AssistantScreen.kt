@@ -76,20 +76,27 @@ fun AssistantScreen(viewModel: AssistantViewModel, onBack: () -> Unit) {
                     reply = reply,
                     sending = state.sending,
                     onConfirm = viewModel::confirm,
-                    onCancel = viewModel::cancel
+                    onCancel = viewModel::cancel,
+                    onSpeak = { viewModel.speak(reply) }
                 )
+            }
+            state.voiceMessage?.let {
+                Spacer(Modifier.height(12.dp))
+                Text(it, color = LinkMuted, style = MaterialTheme.typography.bodyMedium)
             }
             Spacer(Modifier.height(24.dp))
         }
     }
 }
 
+// Tarjeta de respuesta compartida: la usan "Escribir una solicitud" y la pantalla de voz.
 @Composable
-private fun ReplyCard(
+fun ReplyCard(
     reply: AssistantReply,
     sending: Boolean,
     onConfirm: () -> Unit,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    onSpeak: () -> Unit
 ) {
     val uriHandler = LocalUriHandler.current
     val (label, color) = when (reply.type) {
@@ -113,11 +120,18 @@ private fun ReplyCard(
             PrimaryButton("Sí, confirmar", onConfirm, enabled = !sending)
             Spacer(Modifier.height(10.dp))
             SecondaryButton("No, cancelar", onCancel)
+            Spacer(Modifier.height(10.dp))
+            SecondaryButton("Escuchar", onSpeak)
         } else {
             Text(reply.reply, style = MaterialTheme.typography.bodyLarge)
             reply.actionUrl?.let { url ->
                 Spacer(Modifier.height(16.dp))
                 PrimaryButton("Abrir", onClick = { runCatching { uriHandler.openUri(url) } })
+            }
+            // Mientras el teléfono trabaja ("Buscando el documento…") todavía no hay nada que leer
+            if (reply.type != ReplyType.DEVICE_ACTION) {
+                Spacer(Modifier.height(10.dp))
+                SecondaryButton("Escuchar", onSpeak)
             }
         }
     }

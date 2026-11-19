@@ -11,6 +11,8 @@ import androidx.navigation.compose.rememberNavController
 import com.example.link.GuardianApplication
 import com.example.link.ui.screens.assistant.AssistantScreen
 import com.example.link.ui.screens.assistant.AssistantViewModel
+import com.example.link.voice.AndroidSpeechEngine
+import com.example.link.voice.AndroidTextSpeaker
 import com.example.link.ui.screens.caregiver.DashboardScreen
 import com.example.link.ui.screens.caregiver.PauseAssistantScreen
 import com.example.link.ui.screens.caregiver.SettingsScreen
@@ -22,7 +24,6 @@ import com.example.link.ui.screens.login.LoginScreen
 import com.example.link.ui.screens.notes.NotesScreen
 import com.example.link.ui.screens.notes.NotesViewModel
 import com.example.link.ui.screens.login.LoginViewModel
-import com.example.link.ui.screens.senior.ConfirmationScreen
 import com.example.link.ui.screens.senior.ListeningScreen
 import com.example.link.ui.screens.senior.SeniorHomeScreen
 import com.example.link.ui.screens.setup.AccountTypeScreen
@@ -55,7 +56,6 @@ private object Routes {
     const val Notes = "senior/notes"
     const val SeniorHome = "senior/home"
     const val Listening = "senior/listening"
-    const val Confirmation = "senior/confirmation"
 }
 
 @Composable
@@ -173,9 +173,7 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
             )
         }
         composable(Routes.Assistant) {
-            val assistantViewModel: AssistantViewModel = viewModel {
-                AssistantViewModel(app.repository, app.deviceActions)
-            }
+            val assistantViewModel: AssistantViewModel = viewModel { newAssistantViewModel(app) }
             AssistantScreen(viewModel = assistantViewModel, onBack = { navController.popBackStack() })
         }
         composable(Routes.Notes) {
@@ -183,20 +181,26 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
             NotesScreen(viewModel = notesViewModel, onBack = { navController.popBackStack() })
         }
         composable(Routes.Listening) {
+            val assistantViewModel: AssistantViewModel = viewModel { newAssistantViewModel(app) }
             ListeningScreen(
+                viewModel = assistantViewModel,
                 onBack = { navController.popBackStack() },
-                onContinue = { navController.navigate(Routes.Confirmation) }
-            )
-        }
-        composable(Routes.Confirmation) {
-            ConfirmationScreen(
-                onBack = { navController.popBackStack() },
-                onCancel = { navController.returnTo(Routes.SeniorHome) },
-                onDone = { navController.returnTo(Routes.SeniorHome) }
+                // Sin voz disponible se pasa a escribir, sin dejar la pantalla de voz en la pila
+                onWrite = {
+                    navController.navigate(Routes.Assistant) { popUpTo(Routes.Listening) { inclusive = true } }
+                }
             )
         }
     }
 }
+
+// Cada pantalla de asistente (escrita o de voz) tiene su propio motor de voz, que se libera al salir
+private fun newAssistantViewModel(app: GuardianApplication) = AssistantViewModel(
+    repository = app.repository,
+    deviceActions = app.deviceActions,
+    speech = AndroidSpeechEngine(app),
+    speaker = AndroidTextSpeaker(app),
+)
 
 private fun NavHostController.navigateSingle(route: String) {
     navigate(route) { launchSingleTop = true }

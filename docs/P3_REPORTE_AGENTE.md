@@ -15,8 +15,8 @@ Branch: `p3-servicios`. Un commit local por tarea, **sin push**.
 | T7 Pantalla "Mis notas" | Terminada, compila; falta probar en teléfono | `P3 T7` |
 | T8 Fila "Cerrar sesión" | **Sin cambios: ya existía** (`CaregiverScreens.kt`, `SettingsScreen`, usa `onLogout`, está antes del texto final). Por eso no hay commit | — |
 | T9 Robustez ante 503/UNAVAILABLE de Gemini | Terminada y probada (ver §8) | `P3 T9` |
-| T10 Voz nativa en la app | Ver §8 | `P3 T10` |
-| Opcional T2: botón "Escuchar" (TTS) | **No hecho** (era opcional; prioricé T5–T7) | — |
+| T10 Voz nativa en la app | Terminada; compila, **sin probar en teléfono** (ver §8) | `P3 T10` |
+| Opcional T2: botón "Escuchar" (TTS) | Hecho dentro de T10 | `P3 T10` |
 
 Además: este reporte y la sección P3 de `docs/MD5_Plan_de_Producto.md` (servicios construidos; P3 **no** se marca como terminada).
 
@@ -122,6 +122,7 @@ Todas contra `http://localhost:8000/app/message` y `/app/document` con `install_
 1. **Saturación de Gemini (503).** Resuelto en T9 (§8): la cadena tiene presupuesto de tiempo y un reintento, y si falla la app recibe un `error` claro, no "No pude comunicarme".
 2. **No probé nada en un teléfono.** Es obligatorio probar a mano el flujo de PDF, linterna, cámara y notas (ver §7).
 3. **PDF escaneados:** sin OCR; solo se avisa. Hay que decidir si el tema de visión/OCR entra en una fase futura.
+3b. **El botón "Escuchar" opcional de T2 quedó hecho dentro de T10** (§8).
 4. **`MANAGE_EXTERNAL_STORAGE`:** Google Play lo restringe a casos concretos y exige declaración. Para publicar, conviene dejar solo el modo "Una carpeta" o justificar el permiso. Solo funciona en Android 11+; en versiones anteriores la pantalla lo avisa.
 5. **Favorito `home` de Waze** no se probó en vivo (comparte código con `work`, que sí). Marcos debe probar el link en un teléfono con Waze.
 6. **Voseo en textos existentes** ("¿Confirmás…", "Respondé…", "Tenés…", "Intentá…") en `orchestrator/main.py` y el Gateway. Mi regla 7 pide tutear; no lo cambié para no tocar comportamiento que ya funcionaba. Los textos nuevos están tuteados.
@@ -196,3 +197,43 @@ Todas contra `http://localhost:8000/app/message` y `/app/document` con `install_
 8. Regresión de la sección 5 completa + pregunta de PDF: sin cambios.
 
 **Límite:** la prueba 7 usa 404; un 503 real de Gemini solo se simuló (pruebas 3 y 4), porque no se puede provocar a voluntad.
+
+### T10 — Voz nativa en la app (adelanto de P5)
+
+**Estado:** compila con `.\gradlew.bat assembleDebug` y el APK declara `RECORD_AUDIO`. **No se pudo probar en un teléfono** (el reconocimiento de voz no existe en este entorno); todo el flujo está pendiente de la lista de pruebas manuales de abajo.
+
+**Qué cambió y por qué**
+- `voice/SpeechEngine.kt` (nuevo): interfaz `SpeechEngine` (`isAvailable`, `startListening(listener)`, `stopListening()`, `destroy()`), `SpeechListener` (`onReady`, `onPartial`, `onFinal`, `onError`), `SpeechError` y la interfaz `TextSpeaker` (voz de salida). Las pantallas y el ViewModel solo conocen estas interfaces.
+- `voice/AndroidSpeechEngine.kt` (nuevo): implementación con `android.speech.SpeechRecognizer`. Resultados parciales en vivo (`EXTRA_PARTIAL_RESULTS`), idioma `es-419` (alternativa más local: `es-GT`, una constante), un reconocedor nuevo por escucha para evitar estados raros tras un error, y `isAvailable` con `SpeechRecognizer.isRecognitionAvailable()`. Los códigos de error de Android se traducen a `SpeechError`.
+- `voice/AndroidTextSpeaker.kt` (nuevo): `TextToSpeech` en español (prueba `es-GT`, `es-419`, `es-MX`, `es-US`, `es-ES`, `es`; usa el primero con voz instalada). La inicialización es asíncrona: el texto queda pendiente hasta que el motor esté listo. Si no hay voz en español avisa con un mensaje; no falla en silencio.
+- `ui/screens/assistant/AssistantViewModel.kt`: **el mismo ViewModel** sirve a escribir y a hablar. Se le agregaron `startListening/stopListening/speak/stopSpeaking`, el texto en vivo (`heard`) y `voiceMessage`. Cuando termina de hablar, `onFinal` llama al **mismo `submit`** que el botón "Enviar": mismo repositorio, misma confirmación ("sí"/"no"), mismo `action_url` y mismo `device_action`. No hay lógica duplicada. En el flujo de voz la respuesta se lee sola (en una confirmación, se lee el resumen y "¿Confirmas esta acción?"; el aviso intermedio "Buscando el documento…" no se lee). `onCleared()` destruye el reconocedor y el motor de voz: **se liberan al salir de la pantalla**.
+- `ui/screens/assistant/AssistantScreen.kt`: `ReplyCard` ahora es pública y compartida; se le agregó el botón **"Escuchar"** (flujo escrito y de voz). Muestra `voiceMessage` si la voz de salida no está disponible.
+- `ui/screens/senior/SeniorScreens.kt`: `ListeningScreen` ya no es una simulación: usa el `AssistantViewModel`, conserva el diseño (círculo, onda, tarjeta "LO QUE ESCUCHÉ" / "ENTENDÍ") y muestra el texto en vivo. Fases: pide permiso (con explicación) → escuchando ("Ya terminé" cierra la escucha) → procesando → respuesta en la `ReplyCard` compartida + "Hablar de nuevo". También maneja: permiso denegado (botones "Permitir el micrófono", "Abrir ajustes" y "Escribir una solicitud"), sin reconocimiento de voz, no se entendió nada, y sin internet. Al salir de la app (`ON_STOP`) cierra el micrófono y calla la voz; al volver revisa si se concedió el permiso en ajustes.
+- `navigation/LinkNavigation.kt`: el botón **HABLAR** y el micrófono del inicio ya llevan a la voz real. Cada pantalla de asistente crea su ViewModel con su propio motor de voz (`newAssistantViewModel`). Se quitó la ruta `senior/confirmation`, que era la simulación del mockup; el composable `ConfirmationScreen` quedó sin uso en `SeniorScreens.kt` (no lo borré, es del diseño original).
+- `AndroidManifest.xml`: permiso `RECORD_AUDIO` y `<queries>` para `android.speech.RecognitionService` y `TTS_SERVICE`. Sin los `<queries>`, en Android 11+ el sistema oculta los servicios de voz y `isRecognitionAvailable()` devolvería `false` aunque el teléfono tenga voz.
+
+**Decisiones**
+1. **No se usa la API de Gemini para la voz**: la llave no puede ir en el APK. `SpeechEngine` es el punto de cambio: para pasar más adelante a Gemini (tokens efímeros emitidos por el backend, o Firebase AI Logic) basta con **escribir otra implementación de `SpeechEngine`** y cambiarla en `newAssistantViewModel`; las pantallas y el ViewModel no se tocan. Lo mismo vale para `TextSpeaker`.
+2. Un solo ViewModel para escribir y hablar (en vez de uno de voz que reenvíe) para no duplicar el envío ni la confirmación.
+3. La pantalla de voz y la escrita son rutas distintas, cada una con su ViewModel y su motor; así cada motor se libera al salir de su pantalla.
+4. En el flujo de voz no se interpreta "sí"/"no" hablado como botón: se puede decir "sí" y se envía como mensaje (el backend ya lo trata como confirmación), o tocar los botones.
+
+**Limitaciones conocidas**
+- El reconocimiento con `SpeechRecognizer` suele usar el servicio de Google y **puede necesitar internet**; sin conexión puede fallar según el teléfono (se avisa con un mensaje).
+- Algunos teléfonos (sin servicios de Google) no traen reconocimiento de voz: se avisa y se ofrece escribir.
+- Android reproduce un sonido al abrir/cerrar el micrófono; no se puede quitar desde la app.
+
+**Pruebas manuales en el teléfono (T10)**
+1. Instalar el APK. Entrar al modo adulto mayor (Configuración → "Abrir modo adulto mayor", o "Cuidador" ↔ modo mayor).
+2. **Permiso:** con la app recién instalada, tocar HABLAR (o el micrófono grande) → debe verse "Necesito tu micrófono" con la explicación, **sin** el diálogo del sistema todavía. Tocar "Permitir el micrófono" → aparece el diálogo del sistema → "Mientras la app está en uso".
+3. **Escucha en vivo:** debe cambiar a "Te estoy escuchando...". Decir "¿Qué tengo en mi calendario?" → el texto debe aparecer **mientras hablas** en "LO QUE ESCUCHÉ". Al terminar, pasa solo a "Un momento..." y luego a "Entendido" con la tarjeta de respuesta.
+4. **Voz de salida:** la respuesta debe leerse en voz alta, en español, automáticamente. Probar el botón "Escuchar" de la tarjeta (debe repetirla).
+5. **Confirmación por voz:** decir "Pídeme un Uber a Cayalá" → tarjeta "ANTES DE CONTINUAR" y se lee "¿Confirmas esta acción?…". Tocar "Sí, confirmar" (o tocar "Hablar de nuevo" y decir "sí") → botón "Abrir" con el link de Uber.
+6. **`device_action` por voz:** decir "Prende la linterna" → se enciende; con Documentos activado, "Busca el PDF del seguro y dime el número de póliza".
+7. **Botón "Ya terminé":** hablar y tocar "Ya terminé" sin esperar → envía lo dicho.
+8. **Sin hablar:** tocar HABLAR y callar unos segundos → debe decir "No te escuché bien…" y ofrecer "Hablar de nuevo" y "Escribir una solicitud".
+9. **Permiso denegado:** desinstalar/limpiar datos, tocar HABLAR y denegar → mensaje de que sin permiso no puede escuchar; probar "Abrir ajustes" (conceder allí) y volver: la pantalla debe detectar el permiso y dejar usar HABLAR. Probar también "Escribir una solicitud".
+10. **Sin internet:** activar modo avión y hablar → mensaje de conexión (o funciona si el teléfono tiene reconocimiento sin conexión).
+11. **Flujo escrito:** "Escribir una solicitud" → enviar algo → la tarjeta debe tener el botón "Escuchar" y leerlo; **no** debe leer solo.
+12. **Liberación:** mientras la respuesta se está leyendo, salir con "Volver"/atrás: debe callarse. Mandar la app a segundo plano mientras escucha: el micrófono debe cerrarse (el icono de micrófono del sistema desaparece).
+13. Teléfono sin servicio de voz (o emulador sin Google): HABLAR debe decir que no hay reconocimiento de voz y ofrecer escribir.

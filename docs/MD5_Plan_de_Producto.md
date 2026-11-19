@@ -138,6 +138,8 @@ El MD 2 sigue siendo válido como historial. Sus Fases 0 a 4 están terminadas y
 
 Robustez (T9): el planner recorre la cadena de modelos de Gemini con presupuesto de 20 s y un reintento; si falla, la app recibe un `error` claro.
 
+Voz (T10, adelanto de P5): `SpeechEngine`/`AndroidSpeechEngine` (SpeechRecognizer, español, texto en vivo, permiso de micrófono con explicación) y respuesta hablada con TextToSpeech; el botón HABLAR usa la voz real por el mismo flujo que "Escribir una solicitud". `SpeechEngine` permite cambiar luego a Gemini sin tocar las pantallas. Sin probar en teléfono todavía.
+
 Detalle de cambios, pruebas y pendientes: `docs/P3_REPORTE_AGENTE.md`.
 
 **Para investigar:** un botón SOS que llame al cuidador y le comparta la ubicación del adulto mayor.

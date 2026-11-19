@@ -1,5 +1,13 @@
 package com.example.link.ui.screens.senior
 
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,7 +34,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,11 +46,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.link.data.ReplyType
 import com.example.link.ui.components.LinkCard
 import com.example.link.ui.components.LinkIcon
 import com.example.link.ui.components.LinkIconType
@@ -48,6 +64,8 @@ import com.example.link.ui.components.LinkLogo
 import com.example.link.ui.components.LinkTopBar
 import com.example.link.ui.components.PrimaryButton
 import com.example.link.ui.components.SecondaryButton
+import com.example.link.ui.screens.assistant.AssistantViewModel
+import com.example.link.ui.screens.assistant.ReplyCard
 import com.example.link.ui.theme.LinkBackground
 import com.example.link.ui.theme.LinkBlue
 import com.example.link.ui.theme.LinkBlueSoft
@@ -57,7 +75,6 @@ import com.example.link.ui.theme.LinkMuted
 import com.example.link.ui.theme.LinkSuccess
 import com.example.link.ui.theme.LinkSuccessSoft
 import com.example.link.ui.theme.LinkWave
-import kotlinx.coroutines.delay
 
 @Composable
 fun SeniorHomeScreen(
@@ -150,37 +167,82 @@ private fun ExamplePhrase(icon: LinkIconType, phrase: String) {
     }
 }
 
-private enum class ListeningPhase { Listening, Processing, Understood }
+private enum class ListeningPhase { NeedsPermission, Listening, Processing, Understood, Problem }
 
+private fun microphoneGranted(context: Context) =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+// Pantalla de voz del adulto mayor. Escucha con SpeechEngine, muestra el texto en vivo y, al terminar,
+// envía lo dicho por el mismo AssistantViewModel que "Escribir una solicitud" (misma tarjeta de respuesta).
 @Composable
 fun ListeningScreen(
+    viewModel: AssistantViewModel,
     onBack: () -> Unit,
-    onContinue: () -> Unit
+    onWrite: () -> Unit
 ) {
-    var phase by remember { mutableStateOf(ListeningPhase.Listening) }
-    LaunchedEffect(Unit) {
-        delay(1600)
-        phase = ListeningPhase.Processing
-        delay(1000)
-        phase = ListeningPhase.Understood
+    val state by viewModel.state.collectAsState()
+    val context = LocalContext.current
+    var hasPermission by remember { mutableStateOf(microphoneGranted(context)) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        hasPermission = granted
+        if (granted) viewModel.startListening() else viewModel.onMicrophoneDenied()
     }
 
-    SeniorPage(onBack = onBack) {
+    // Si el permiso ya estaba concedido, se empieza a escuchar de inmediato
+    LaunchedEffect(Unit) { if (hasPermission) viewModel.startListening() }
+
+    // Al salir de la app se cierra el micrófono y se calla la voz; al volver se revisa el permiso
+    // (la persona pudo concederlo desde los ajustes).
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    viewModel.stopListening()
+                    viewModel.stopSpeaking()
+                }
+                Lifecycle.Event.ON_RESUME -> hasPermission = microphoneGranted(context)
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val reply = state.reply
+    val replyFailed = reply?.type == ReplyType.ERROR || reply?.type == ReplyType.DENIED
+    val phase = when {
+        !hasPermission -> ListeningPhase.NeedsPermission
+        state.listening -> ListeningPhase.Listening
+        state.sending -> ListeningPhase.Processing
+        reply != null -> ListeningPhase.Understood
+        state.voiceMessage != null -> ListeningPhase.Problem
+        else -> ListeningPhase.Listening
+    }
+    val understood = phase == ListeningPhase.Understood && !replyFailed
+
+    SeniorPage(onBack = { viewModel.stopListening(); onBack() }) {
         Spacer(Modifier.height(26.dp))
         Text(
             when (phase) {
+                ListeningPhase.NeedsPermission -> "Necesito tu micrófono"
                 ListeningPhase.Listening -> "Te estoy escuchando..."
                 ListeningPhase.Processing -> "Un momento..."
-                ListeningPhase.Understood -> "Entendido"
+                ListeningPhase.Understood -> if (replyFailed) "Hubo un problema" else "Entendido"
+                ListeningPhase.Problem -> "No pude escucharte"
             },
             style = MaterialTheme.typography.headlineLarge
         )
         Spacer(Modifier.height(7.dp))
         Text(
             when (phase) {
+                ListeningPhase.NeedsPermission ->
+                    "Para escucharte necesito permiso para usar el micrófono. Solo escucho cuando tocas HABLAR."
                 ListeningPhase.Listening -> "Puedes seguir hablando"
                 ListeningPhase.Processing -> "Estoy preparando tu solicitud"
-                ListeningPhase.Understood -> "Esto es lo que quieres hacer"
+                ListeningPhase.Understood -> "Esta es mi respuesta"
+                ListeningPhase.Problem -> state.voiceMessage.orEmpty()
             },
             color = LinkMuted,
             fontSize = 18.sp
@@ -189,12 +251,12 @@ fun ListeningScreen(
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(154.dp).background(LinkBlueSoft, CircleShape), contentAlignment = Alignment.Center) {
                 Box(
-                    Modifier.size(122.dp).background(if (phase == ListeningPhase.Understood) LinkSuccess else LinkBlue, CircleShape),
+                    Modifier.size(122.dp).background(if (understood) LinkSuccess else LinkBlue, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     LinkIcon(
-                        if (phase == ListeningPhase.Understood) LinkIconType.Check else LinkIconType.Microphone,
-                        if (phase == ListeningPhase.Understood) "Entendido" else "Escuchando",
+                        if (understood) LinkIconType.Check else LinkIconType.Microphone,
+                        if (understood) "Entendido" else "Escuchando",
                         Modifier.size(58.dp),
                         Color.White,
                         4.dp
@@ -205,29 +267,77 @@ fun ListeningScreen(
             Waveform(active = phase == ListeningPhase.Listening)
         }
         Spacer(Modifier.height(28.dp))
-        LinkCard {
-            Text(
-                if (phase == ListeningPhase.Understood) "ENTENDÍ" else "LO QUE ESCUCHÉ",
-                color = if (phase == ListeningPhase.Understood) LinkSuccess else LinkMuted,
-                style = MaterialTheme.typography.labelMedium
-            )
-            Spacer(Modifier.height(8.dp))
-            Text("Llama a mi hija María", fontSize = 22.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold)
-            if (phase == ListeningPhase.Processing) {
+
+        if (phase == ListeningPhase.Listening || phase == ListeningPhase.Processing || phase == ListeningPhase.Understood) {
+            LinkCard {
+                Text(
+                    if (understood) "ENTENDÍ" else "LO QUE ESCUCHÉ",
+                    color = if (understood) LinkSuccess else LinkMuted,
+                    style = MaterialTheme.typography.labelMedium
+                )
                 Spacer(Modifier.height(8.dp))
-                Text("Procesando…", color = LinkBlue, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    state.heard.ifBlank { "Habla ahora…" },
+                    color = if (state.heard.isBlank()) LinkMuted else LinkInk,
+                    fontSize = 22.sp,
+                    lineHeight = 29.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                if (phase == ListeningPhase.Processing) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Procesando…", color = LinkBlue, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+        }
+
+        if (reply != null && phase != ListeningPhase.Listening) {
+            ReplyCard(
+                reply = reply,
+                sending = state.sending,
+                onConfirm = viewModel::confirm,
+                onCancel = viewModel::cancel,
+                onSpeak = { viewModel.speak(reply) }
+            )
+            Spacer(Modifier.height(20.dp))
+            state.voiceMessage?.let {
+                Text(it, color = LinkMuted, style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(12.dp))
             }
         }
-        Spacer(Modifier.height(20.dp))
-        if (phase == ListeningPhase.Understood) {
-            Text("Quieres llamar a María.", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(16.dp))
-            PrimaryButton("Continuar", onContinue)
-            Spacer(Modifier.height(10.dp))
+
+        when (phase) {
+            ListeningPhase.NeedsPermission -> {
+                PrimaryButton("Permitir el micrófono", { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) })
+                Spacer(Modifier.height(10.dp))
+                SecondaryButton("Abrir ajustes", { openAppSettings(context) })
+                Spacer(Modifier.height(10.dp))
+                SecondaryButton("Escribir una solicitud", { viewModel.stopListening(); onWrite() })
+            }
+            ListeningPhase.Listening -> PrimaryButton("Ya terminé", viewModel::stopListening)
+            ListeningPhase.Understood, ListeningPhase.Problem -> {
+                if (viewModel.speechAvailable) {
+                    PrimaryButton("Hablar de nuevo", viewModel::startListening, leadingIcon = LinkIconType.Microphone)
+                    Spacer(Modifier.height(10.dp))
+                }
+                if (phase == ListeningPhase.Problem) {
+                    SecondaryButton("Escribir una solicitud", { onWrite() })
+                }
+            }
+            ListeningPhase.Processing -> {}
         }
-        SecondaryButton("Cancelar", onBack)
+        Spacer(Modifier.height(10.dp))
+        SecondaryButton(
+            if (phase == ListeningPhase.Understood) "Volver al inicio" else "Cancelar",
+            { viewModel.stopListening(); onBack() }
+        )
         Spacer(Modifier.height(12.dp))
     }
+}
+
+private fun openAppSettings(context: Context) {
+    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+    runCatching { context.startActivity(intent) }
 }
 
 @Composable
