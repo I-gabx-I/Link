@@ -40,11 +40,15 @@ AGENT_URLS = {
 
 
 
-# Herramientas que necesitan el dato de un contacto: canal -> (campo que se resuelve, cómo pedirlo)
+# Herramientas que necesitan el dato de un contacto:
+# herramienta -> (param con el nombre, campo que se resuelve, nombre del dato, cómo pedirlo)
+SAVE_PHONE_HINT = "guarda a {name}, su número es 5555 1234"
 CONTACT_TOOLS = {
-    "whatsapp_send": ("phone", "teléfono", "guarda a {name}, su número es 5555 1234"),
-    "phone_call": ("phone", "teléfono", "guarda a {name}, su número es 5555 1234"),
-    "telegram_send": ("telegram_username", "usuario de Telegram", "guarda a {name}, su usuario de Telegram es su_usuario"),
+    "whatsapp_send": ("contact", "phone", "teléfono", SAVE_PHONE_HINT),
+    "phone_call": ("contact", "phone", "teléfono", SAVE_PHONE_HINT),
+    "telegram_send": ("contact", "telegram_username", "usuario de Telegram", "guarda a {name}, su usuario de Telegram es su_usuario"),
+    # El restaurante se guarda como un contacto con su teléfono; el pedido sale por WhatsApp
+    "food_order": ("restaurant", "phone", "teléfono", SAVE_PHONE_HINT),
 }
 
 
@@ -88,9 +92,15 @@ def _summarize_action(tool: str, params: dict) -> str:
         return f"Enviarle por WhatsApp a {params.get('contact')}: \"{params.get('message')}\"."
     if tool == "phone_call":
         return f"Llamar a {params.get('contact')}."
+    if tool == "food_order":
+        return f"Pedir por WhatsApp a {params.get('restaurant')}: {params.get('order')}."
     return f"Ejecutar '{tool}'."
 
 async def _execute_tool(tool: str, params: dict, internal_user_id: str) -> dict:
+    if tool == "food_order":
+        # Un pedido es un mensaje de WhatsApp al restaurante: se reutiliza agent_whatsapp
+        tool = "whatsapp_send"
+        params = {"contact": params["restaurant"], "phone": params["phone"], "message": params["message"]}
     if tool not in AGENT_URLS:
         return {"type": "info", "reply": "No encontré una acción para hacer eso todavía."}
     agent_url = AGENT_URLS[tool]
@@ -122,8 +132,8 @@ async def _resolve_contact_params(tool: str, params: dict, internal_user_id: str
     contestarle al usuario de inmediato (contacto sin guardar o servicio caído).
     Se hace ANTES de pedir confirmación para no confirmar algo que no se puede ejecutar.
     """
-    field, label, example = CONTACT_TOOLS[tool]
-    name = str(params.get("contact", "")).strip()
+    name_param, field, label, example = CONTACT_TOOLS[tool]
+    name = str(params.get(name_param, "")).strip()
     try:
         async with httpx.AsyncClient(timeout=15.0) as client:
             r = await client.post(
@@ -149,7 +159,13 @@ async def _resolve_contact_params(tool: str, params: dict, internal_user_id: str
             "reply": f"Tengo a {contact.get('name', name)} guardado, pero sin {label}. "
                      f"Puedes decirme, por ejemplo: '{example.format(name=name)}'.",
         }
-    return {**params, "contact": contact.get("name", name), field: contact[field]}, None
+    resolved = {**params, name_param: contact.get("name", name), field: contact[field]}
+    if tool == "food_order":
+        resolved["message"] = (
+            f"Hola, quiero pedir: {params.get('order', '')}. "
+            "¿Me confirman el total y el tiempo de entrega?"
+        )
+    return resolved, None
 
 
 async def _resolve_place_params(params: dict, internal_user_id: str) -> dict:

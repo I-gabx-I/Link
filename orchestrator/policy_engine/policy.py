@@ -34,6 +34,7 @@ RISK_LEVELS = {
     "weather_get": 0,
     "place_add": 0,
     "place_list": 0,
+    "food_order": 3,
 }
 
 DEFAULT_GRANTED_TOOLS = list(RISK_LEVELS.keys())

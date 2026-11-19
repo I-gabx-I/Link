@@ -102,5 +102,9 @@ AVAILABLE_TOOLS = [
         "name": "place_list",
         "description": "Dice qué lugares tiene guardados el usuario (casa, hospital, etc.). No requiere params.",
     },
+    {
+        "name": "food_order",
+        "description": "Prepara un pedido de comida por WhatsApp a un restaurante YA GUARDADO como contacto. Úsala cuando el usuario quiera pedir comida, una pizza o a domicilio de un restaurante. Requiere params: 'restaurant' (el nombre del restaurante tal como lo dijo, por ejemplo 'Castor's') y 'order' (qué quiere pedir, por ejemplo '1 pizza grande de pepperoni').",
+    },
 
 ]
