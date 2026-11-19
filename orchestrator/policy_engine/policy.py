@@ -19,6 +19,12 @@ RISK_LEVELS = {
     "file_read": 0,
     "contact_add": 0,
     "telegram_send": 3,
+    "navigate_to": 1,
+    "media_search": 1,
+    "note_add": 0,
+    "note_list": 0,
+    "ride_request": 3,
+    "store_search": 1,
 }
 
 DEFAULT_GRANTED_TOOLS = list(RISK_LEVELS.keys())

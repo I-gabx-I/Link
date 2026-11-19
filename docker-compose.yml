@@ -9,8 +9,6 @@ services:
     networks:
       - public_net
 
-
-
   orchestrator:
     build: ./orchestrator
     ports:
@@ -19,7 +17,6 @@ services:
     volumes:
       - ./logs:/app/logs
       - ./database:/app/database
-
     networks:
       - public_net
       - internal_net
@@ -28,7 +25,6 @@ services:
     build: ./agents/agent_echo
     networks:
       - internal_net
-
 
   agent_calendar:
     build: ./agents/agent_calendar
@@ -55,6 +51,38 @@ services:
       - internal_net
       - public_net
 
+  agent_navigation:
+    build: ./agents/agent_navigation
+    networks:
+      - internal_net
+
+
+  agent_media:
+    build: ./agents/agent_media
+    networks:
+      - internal_net
+
+  agent_notes:
+    build: ./agents/agent_notes
+    env_file: .env
+    volumes:
+      - ./database:/app/database
+    networks:
+      - internal_net
+      - public_net
+
+
+  agent_ride:
+    build: ./agents/agent_ride
+    networks:
+      - internal_net
+
+
+
+  agent_store:
+    build: ./agents/agent_store
+    networks:
+      - internal_net
 
 
 networks:

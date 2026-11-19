@@ -16,6 +16,12 @@ AGENT_URLS = {
     "file_read": "http://agent_file:8005",
     "contact_add": "http://agent_telegram:8006",
     "telegram_send": "http://agent_telegram:8006",
+    "navigate_to": "http://agent_navigation:8007",
+    "media_search": "http://agent_media:8008",
+    "note_add": "http://agent_notes:8009",
+    "note_list": "http://agent_notes:8009",
+    "ride_request": "http://agent_ride:8010",
+    "store_search": "http://agent_store:8011",
 
 
 }
@@ -38,18 +44,26 @@ def _summarize_action(tool: str, params: dict) -> str:
         return f"Crear el evento '{params.get('summary')}' el {params.get('date')} a las {params.get('time')}."
     if tool == "telegram_send":
         return f"Enviarle un mensaje a {params.get('contact')}: \"{params.get('message')}\"."
+    if tool == "ride_request":
+        return f"Preparar un viaje en Uber hacia {params.get('destination')}. El precio y el pago se confirman en Uber."
     return f"Ejecutar '{tool}'."
 
 async def _execute_tool(tool: str, params: dict, internal_user_id: str) -> dict:
     if tool not in AGENT_URLS:
         return {"type": "info", "reply": "No encontré una acción para hacer eso todavía."}
     agent_url = AGENT_URLS[tool]
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        agent_response = await client.post(
-            f"{agent_url}/execute",
-            json={"tool": tool, "params": params, "internal_user_id": internal_user_id},
-        )
-    result = agent_response.json()
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            agent_response = await client.post(
+                f"{agent_url}/execute",
+                json={"tool": tool, "params": params, "internal_user_id": internal_user_id},
+            )
+        result = agent_response.json()
+    except (httpx.HTTPError, ValueError):
+        return {
+            "type": "error",
+            "reply": "Ese servicio no está disponible en este momento. Los demás siguen funcionando.",
+        }
     if "error" in result:
         return {"type": "error", "reply": f"Hubo un problema ejecutando la acción: {result['error']}"}
     return {
@@ -57,7 +71,6 @@ async def _execute_tool(tool: str, params: dict, internal_user_id: str) -> dict:
         "reply": result.get("result", "Sin respuesta del agente"),
         "action_url": result.get("action_url"),
     }
-
 @app.post("/process")
 async def process(msg: IncomingMessage):
     pending_action = pending.get_pending(msg.internal_user_id)
