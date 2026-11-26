@@ -16,6 +16,7 @@ data class NotesUiState(
     val notes: List<String> = emptyList(),
     // Aviso cuando no hay notas o no se pudieron cargar
     val message: String? = null,
+    val connectionError: Boolean = false,
 )
 
 class NotesViewModel(private val repository: GuardianRepository) : ViewModel() {
@@ -43,6 +44,7 @@ class NotesViewModel(private val repository: GuardianRepository) : ViewModel() {
                     loading = false,
                     notes = notes,
                     message = if (notes.isEmpty()) reply.reply.ifBlank { "No pude cargar tus notas." } else null,
+                    connectionError = reply.connectionError,
                 )
             }
         }

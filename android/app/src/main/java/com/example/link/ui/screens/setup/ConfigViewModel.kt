@@ -23,6 +23,7 @@ enum class ConfigErrorTarget { SeniorData, Apps }
 data class ConfigUiState(
     val phase: ConfigPhase = ConfigPhase.Loading,
     val loadError: String? = null,
+    val connectionError: Boolean = false, // el último fallo fue de conexión: ofrecer "Revisar conexión"
     val forSelf: Boolean = false, // "Para mí": los textos hablan en primera persona
     val seniorName: String = "",
     val preferredName: String = "",
@@ -82,8 +83,10 @@ class ConfigViewModel(
         viewModelScope.launch {
             when (val result = repository.getConfig()) {
                 is ConfigResult.Success -> applyServerConfig(result.config)
-                is ConfigResult.Invalid -> _state.update { it.copy(phase = ConfigPhase.LoadFailed, loadError = result.message) }
-                is ConfigResult.Failure -> _state.update { it.copy(phase = ConfigPhase.LoadFailed, loadError = result.message) }
+                is ConfigResult.Invalid -> _state.update { it.copy(phase = ConfigPhase.LoadFailed, loadError = result.message, connectionError = false) }
+                is ConfigResult.Failure -> _state.update {
+                    it.copy(phase = ConfigPhase.LoadFailed, loadError = result.message, connectionError = result.connection)
+                }
             }
         }
     }
@@ -94,6 +97,7 @@ class ConfigViewModel(
             it.copy(
                 phase = ConfigPhase.Ready,
                 loadError = null,
+                connectionError = false,
                 seniorName = config.profile.seniorName,
                 preferredName = config.profile.preferredName,
                 setupCompleted = config.profile.setupCompleted,
@@ -165,7 +169,9 @@ class ConfigViewModel(
                     val toData = result.errors.keys.any { it == "senior_name" || it == "preferred_name" || it == "profile" }
                     onInvalid(if (toData) ConfigErrorTarget.SeniorData else ConfigErrorTarget.Apps)
                 }
-                is ConfigResult.Failure -> _state.update { it.copy(saving = false, saveError = result.message) }
+                is ConfigResult.Failure -> _state.update {
+                    it.copy(saving = false, saveError = result.message, connectionError = result.connection)
+                }
             }
         }
     }

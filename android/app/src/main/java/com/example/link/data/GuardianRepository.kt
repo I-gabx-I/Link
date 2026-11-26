@@ -124,7 +124,7 @@ class GuardianRepository(private val store: ConnectionStore) {
                 else -> ConfigResult.Failure("El servidor rechazó la solicitud (${e.response.status.value}).")
             }
         } catch (e: Exception) {
-            ConfigResult.Failure("No pude conectar con el asistente. Revisa la conexión; lo que escribiste no se perdió.")
+            ConfigResult.Failure("No pude conectar con el asistente. Revisa la conexión; lo que escribiste no se perdió.", connection = true)
         }
 
     // Unifica cómo se traducen los errores de red a una respuesta que la pantalla pueda mostrar.
@@ -141,6 +141,6 @@ class GuardianRepository(private val store: ConnectionStore) {
                 AssistantReply(ReplyType.ERROR, "El servidor rechazó la solicitud ($code).")
             }
         } catch (e: Exception) {
-            AssistantReply(ReplyType.ERROR, "No pude conectar con el asistente. Revisa la conexión.")
+            AssistantReply(ReplyType.ERROR, "No pude conectar con el asistente. Revisa la conexión.", connectionError = true)
         }
 }

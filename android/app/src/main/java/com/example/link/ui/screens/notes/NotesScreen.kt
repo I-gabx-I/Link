@@ -22,7 +22,7 @@ import com.example.link.ui.components.SecondaryButton
 import com.example.link.ui.theme.LinkMuted
 
 @Composable
-fun NotesScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
+fun NotesScreen(viewModel: NotesViewModel, onBack: () -> Unit, onCheckConnection: () -> Unit) {
     val state by viewModel.state.collectAsState()
 
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
@@ -57,6 +57,10 @@ fun NotesScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
 
             Spacer(Modifier.height(14.dp))
             SecondaryButton("Actualizar", viewModel::load)
+            if (state.connectionError) {
+                Spacer(Modifier.height(10.dp))
+                SecondaryButton("Revisar conexión", onCheckConnection)
+            }
             Spacer(Modifier.height(24.dp))
         }
     }

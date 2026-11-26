@@ -32,7 +32,7 @@ import com.example.link.ui.theme.LinkMuted
 import com.example.link.ui.theme.LinkSuccess
 
 @Composable
-fun AssistantScreen(viewModel: AssistantViewModel, onBack: () -> Unit) {
+fun AssistantScreen(viewModel: AssistantViewModel, onBack: () -> Unit, onCheckConnection: () -> Unit) {
     val state by viewModel.state.collectAsState()
     val focusManager = LocalFocusManager.current
 
@@ -77,7 +77,8 @@ fun AssistantScreen(viewModel: AssistantViewModel, onBack: () -> Unit) {
                     sending = state.sending,
                     onConfirm = viewModel::confirm,
                     onCancel = viewModel::cancel,
-                    onSpeak = { viewModel.speak(reply) }
+                    onSpeak = { viewModel.speak(reply) },
+                    onCheckConnection = onCheckConnection
                 )
             }
             state.voiceMessage?.let {
@@ -96,7 +97,8 @@ fun ReplyCard(
     sending: Boolean,
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
-    onSpeak: () -> Unit
+    onSpeak: () -> Unit,
+    onCheckConnection: (() -> Unit)? = null
 ) {
     val uriHandler = LocalUriHandler.current
     val (label, color) = when (reply.type) {
@@ -124,6 +126,10 @@ fun ReplyCard(
             SecondaryButton("Escuchar", onSpeak)
         } else {
             Text(reply.reply, style = MaterialTheme.typography.bodyLarge)
+            if (reply.connectionError && onCheckConnection != null) {
+                Spacer(Modifier.height(16.dp))
+                PrimaryButton("Revisar conexión", onCheckConnection)
+            }
             reply.actionUrl?.let { url ->
                 Spacer(Modifier.height(16.dp))
                 PrimaryButton("Abrir", onClick = { runCatching { uriHandler.openUri(url) } })

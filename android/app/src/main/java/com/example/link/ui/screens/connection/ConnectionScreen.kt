@@ -14,6 +14,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -25,8 +26,12 @@ import com.example.link.ui.theme.LinkMuted
 
 // TEMPORAL (P6): se elimina cuando la URL de Cloud Run vaya fija en la app.
 @Composable
-fun ConnectionScreen(viewModel: ConnectionViewModel, onBack: () -> Unit) {
+// onSaved: cuando se llegó aquí desde un error de conexión, al guardar con éxito se vuelve y se reintenta.
+fun ConnectionScreen(viewModel: ConnectionViewModel, onBack: () -> Unit, onSaved: (() -> Unit)? = null) {
     val state by viewModel.state.collectAsState()
+    LaunchedEffect(state.saved) {
+        if (state.saved) onSaved?.invoke()
+    }
     val focusManager = LocalFocusManager.current
 
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {

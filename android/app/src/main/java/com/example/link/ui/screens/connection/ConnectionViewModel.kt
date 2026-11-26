@@ -14,6 +14,7 @@ data class ConnectionUiState(
     val baseUrl: String = "",
     val checking: Boolean = false,
     val status: String? = null,
+    val saved: Boolean = false, // se guardó una dirección que responde
 )
 
 class ConnectionViewModel(
@@ -24,7 +25,7 @@ class ConnectionViewModel(
     private val _state = MutableStateFlow(ConnectionUiState(baseUrl = store.baseUrl))
     val state: StateFlow<ConnectionUiState> = _state.asStateFlow()
 
-    fun onBaseUrlChange(value: String) = _state.update { it.copy(baseUrl = value, status = null) }
+    fun onBaseUrlChange(value: String) = _state.update { it.copy(baseUrl = value, status = null, saved = false) }
 
     fun saveAndCheck() {
         val current = _state.value
@@ -35,6 +36,7 @@ class ConnectionViewModel(
             _state.update {
                 it.copy(
                     checking = false,
+                    saved = reachable,
                     status = if (reachable) "Conexión lista. El backend responde."
                     else "No pude llegar al backend. Revisa la dirección y que esté encendido."
                 )

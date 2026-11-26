@@ -41,6 +41,7 @@ fun StartScreen(
     onSetupNeeded: () -> Unit,
     onReady: () -> Unit,
     onLogout: () -> Unit,
+    onCheckConnection: () -> Unit,
 ) {
     val state by config.state.collectAsState()
     LaunchedEffect(Unit) { config.load() }
@@ -64,6 +65,10 @@ fun StartScreen(
             Text(state.loadError.orEmpty(), color = LinkMuted, textAlign = TextAlign.Center)
             Spacer(Modifier.height(24.dp))
             PrimaryButton("Reintentar", { config.load() })
+            if (state.connectionError) {
+                Spacer(Modifier.height(10.dp))
+                SecondaryButton("Revisar conexión", onCheckConnection)
+            }
             Spacer(Modifier.height(10.dp))
             SecondaryButton("Cerrar sesión", onLogout)
         } else {

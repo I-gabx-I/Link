@@ -181,7 +181,8 @@ private fun microphoneGranted(context: Context) =
 fun ListeningScreen(
     viewModel: AssistantViewModel,
     onBack: () -> Unit,
-    onWrite: () -> Unit
+    onWrite: () -> Unit,
+    onCheckConnection: () -> Unit
 ) {
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
@@ -300,7 +301,8 @@ fun ListeningScreen(
                 sending = state.sending,
                 onConfirm = viewModel::confirm,
                 onCancel = viewModel::cancel,
-                onSpeak = { viewModel.speak(reply) }
+                onSpeak = { viewModel.speak(reply) },
+                onCheckConnection = onCheckConnection
             )
             Spacer(Modifier.height(20.dp))
             state.voiceMessage?.let {

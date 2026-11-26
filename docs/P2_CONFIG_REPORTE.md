@@ -162,3 +162,22 @@ Antes: Docker arriba (`docker compose up -d`), el teléfono con la URL del backe
 9. **El commit de T1 por sí solo no arranca:** `config.py` usa `get_or_create_permissions`, que se agregó en el commit de T2. Se revierten juntos.
 10. **Voseo en textos existentes** ("¿Confirmás…", "Tenés…") se dejó como estaba (ver el reporte de P3); los textos nuevos están tuteados.
 11. Los datos de prueba quedaron en Firestore bajo `agente-pruebas-01` y `agente-pruebas-02`.
+
+## 8. Fix — acceso a "Conexión del asistente" desde los errores
+
+**Problema (visto en el teléfono):** con una URL de backend vieja, la app quedaba atrapada en "No pude cargar tu configuración". "Conexión del asistente" está dentro de Configuración, a la que no se llega sin pasar por esa carga.
+
+**Qué cambió**
+- Botón **"Revisar conexión"** en:
+  - la pantalla de login;
+  - el error al cargar la configuración, tanto al arrancar (`StartScreen`) como en Configuración → Datos, Aplicaciones y Permisos;
+  - el error de guardado del paso "Listo" y de Configuración;
+  - el error de conexión de la tarjeta de respuesta del asistente (escribir y voz) y de "Mis notas".
+- Los fallos de red marcan `connectionError`: `ConfigResult.Failure(connection = true)` y `AssistantReply.connectionError` (no viene del servidor). El botón **solo aparece cuando el fallo fue de conexión**; no aparece en un `422` ni en una clave inválida.
+- Ruta nueva `connection/check/{retry}` que reutiliza `ConnectionScreen`. Al guardar una dirección que responde (`ConnectionUiState.saved`):
+  - vuelve a la pantalla anterior;
+  - con `retry = config` (error de carga de configuración) reintenta `GET /app/config`;
+  - con `retry = none` solo vuelve, y la persona repite la acción (en el asistente), pulsa "Reintentar" (en "Listo") o "Actualizar" (en notas).
+- La entrada normal desde Configuración sigue igual (no se cierra sola).
+
+**Prueba:** compila con `.\gradlew.bat assembleDebug`. **Sin probar en teléfono.** Manual: guardar una URL inválida, cerrar sesión y volver a entrar; debe aparecer "Revisar conexión" en el login y en "No pude cargar tu configuración". Corregir la URL con "Guardar y comprobar" debe volver y cargar sola.

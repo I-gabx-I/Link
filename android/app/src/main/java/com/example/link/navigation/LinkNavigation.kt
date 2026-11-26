@@ -60,6 +60,8 @@ private object Routes {
     const val SettingsApps = "caregiver/settings/apps"
     const val SettingsPermissions = "caregiver/settings/permissions"
     const val Connection = "caregiver/settings/connection"
+    // Se llega desde un error de conexión; {retry} = "config" reintenta la carga al guardar, "none" solo vuelve
+    const val ConnectionCheck = "connection/check/{retry}"
     const val Documents = "caregiver/settings/documents"
     const val Assistant = "senior/assistant"
     const val Notes = "senior/notes"
@@ -78,6 +80,9 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
     val startDestination = remember {
         if (app.authRepository.isSignedIn) Routes.Start else Routes.Login
     }
+    // Abre "Conexión del asistente" desde un error. Con retry = "config", al guardar una dirección que
+    // responde se vuelve y se reintenta GET /app/config.
+    val checkConnection: (String) -> Unit = { retry -> navController.navigate("connection/check/$retry") }
     val logout = {
         app.authRepository.signOut()
         app.connectionStore.setupCompleted = false
@@ -95,7 +100,8 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
                     navController.navigate(Routes.Start) {
                         popUpTo(Routes.Login) { inclusive = true }
                     }
-                }
+                },
+                onCheckConnection = { checkConnection("none") }
             )
         }
         composable(Routes.Start) {
@@ -108,7 +114,8 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
                 onReady = {
                     navController.navigate(Routes.Dashboard) { popUpTo(Routes.Start) { inclusive = true } }
                 },
-                onLogout = { logout() }
+                onLogout = { logout() },
+                onCheckConnection = { checkConnection("config") }
             )
         }
         composable(Routes.AccountType) {
@@ -148,6 +155,7 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
         composable(Routes.Complete) {
             CompleteScreen(
                 config = config,
+                onCheckConnection = { checkConnection("none") },
                 onBack = { navController.popBackStack() },
                 onFinish = {
                     // PUT /app/config con setup_completed = true. Si el servidor rechaza datos (422),
@@ -198,6 +206,23 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
             }
             ConnectionScreen(viewModel = connectionViewModel, onBack = { navController.popBackStack() })
         }
+        composable(
+            Routes.ConnectionCheck,
+            arguments = listOf(androidx.navigation.navArgument("retry") { type = androidx.navigation.NavType.StringType })
+        ) { entry ->
+            val retry = entry.arguments?.getString("retry")
+            val connectionViewModel: ConnectionViewModel = viewModel {
+                ConnectionViewModel(app.connectionStore, app.repository)
+            }
+            ConnectionScreen(
+                viewModel = connectionViewModel,
+                onBack = { navController.popBackStack() },
+                onSaved = {
+                    navController.popBackStack()
+                    if (retry == "config") config.load()
+                }
+            )
+        }
         composable(Routes.Documents) {
             val documentsViewModel: DocumentsViewModel = viewModel { DocumentsViewModel(app.documentsStore) }
             DocumentsScreen(viewModel = documentsViewModel, onBack = { navController.popBackStack() })
@@ -219,13 +244,13 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
             )
         }
         composable(Routes.SettingsSeniorData) {
-            SeniorDataSettingsScreen(config = config, onBack = { navController.popBackStack() })
+            SeniorDataSettingsScreen(config = config, onBack = { navController.popBackStack() }, onCheckConnection = { checkConnection("config") })
         }
         composable(Routes.SettingsApps) {
-            AppsSettingsScreen(config = config, onBack = { navController.popBackStack() })
+            AppsSettingsScreen(config = config, onBack = { navController.popBackStack() }, onCheckConnection = { checkConnection("config") })
         }
         composable(Routes.SettingsPermissions) {
-            PermissionsSettingsScreen(config = config, onBack = { navController.popBackStack() })
+            PermissionsSettingsScreen(config = config, onBack = { navController.popBackStack() }, onCheckConnection = { checkConnection("config") })
         }
         composable(Routes.SeniorHome) {
             SeniorHomeScreen(
@@ -238,17 +263,26 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
         }
         composable(Routes.Assistant) {
             val assistantViewModel: AssistantViewModel = viewModel { newAssistantViewModel(app) }
-            AssistantScreen(viewModel = assistantViewModel, onBack = { navController.popBackStack() })
+            AssistantScreen(
+                viewModel = assistantViewModel,
+                onBack = { navController.popBackStack() },
+                onCheckConnection = { checkConnection("none") }
+            )
         }
         composable(Routes.Notes) {
             val notesViewModel: NotesViewModel = viewModel { NotesViewModel(app.repository) }
-            NotesScreen(viewModel = notesViewModel, onBack = { navController.popBackStack() })
+            NotesScreen(
+                viewModel = notesViewModel,
+                onBack = { navController.popBackStack() },
+                onCheckConnection = { checkConnection("none") }
+            )
         }
         composable(Routes.Listening) {
             val assistantViewModel: AssistantViewModel = viewModel { newAssistantViewModel(app) }
             ListeningScreen(
                 viewModel = assistantViewModel,
                 onBack = { navController.popBackStack() },
+                onCheckConnection = { checkConnection("none") },
                 // Sin voz disponible se pasa a escribir, sin dejar la pantalla de voz en la pila
                 onWrite = {
                     navController.navigate(Routes.Assistant) { popUpTo(Routes.Listening) { inclusive = true } }

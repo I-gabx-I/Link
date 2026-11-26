@@ -362,7 +362,7 @@ private fun ModeChip(text: String, selected: Boolean, modifier: Modifier, onClic
 }
 
 @Composable
-fun CompleteScreen(config: ConfigViewModel, onFinish: () -> Unit, onBack: () -> Unit) {
+fun CompleteScreen(config: ConfigViewModel, onFinish: () -> Unit, onBack: () -> Unit, onCheckConnection: () -> Unit) {
     val state by config.state.collectAsState()
     val enabled = state.services.filter { it.enabled }
     val disabled = state.services.filter { !it.enabled }
@@ -423,6 +423,10 @@ fun CompleteScreen(config: ConfigViewModel, onFinish: () -> Unit, onBack: () -> 
             if (error != null) {
                 ErrorText(error)
                 Spacer(Modifier.height(10.dp))
+                if (state.connectionError) {
+                    SecondaryButton("Revisar conexión", onCheckConnection)
+                    Spacer(Modifier.height(10.dp))
+                }
             }
             Text("Puedes ajustar todo después desde el panel del cuidador.", color = LinkMuted, style = MaterialTheme.typography.bodyMedium)
         }
@@ -467,20 +471,20 @@ fun ContactsSettingsScreen(config: ConfigViewModel, importViewModel: ContactsImp
 // Las pantallas de Configuración muestran los mismos contenidos del flujo inicial,
 // con los valores actuales del servidor, y guardan con PUT /app/config.
 @Composable
-fun SeniorDataSettingsScreen(config: ConfigViewModel, onBack: () -> Unit) {
+fun SeniorDataSettingsScreen(config: ConfigViewModel, onBack: () -> Unit, onCheckConnection: () -> Unit) {
     SavingSettingsScaffold(
-        config, "Datos del adulto mayor", "Cómo se llama y cómo quiere que lo llame el asistente.", onBack, requireValid = true
+        config, "Datos del adulto mayor", "Cómo se llama y cómo quiere que lo llame el asistente.", onBack, onCheckConnection, requireValid = true
     ) { SeniorDataFields(config) }
 }
 
 @Composable
-fun AppsSettingsScreen(config: ConfigViewModel, onBack: () -> Unit) {
-    SavingSettingsScaffold(config, "Aplicaciones", "Herramientas disponibles para el uso diario.", onBack) { AppsContent(config) }
+fun AppsSettingsScreen(config: ConfigViewModel, onBack: () -> Unit, onCheckConnection: () -> Unit) {
+    SavingSettingsScaffold(config, "Aplicaciones", "Herramientas disponibles para el uso diario.", onBack, onCheckConnection) { AppsContent(config) }
 }
 
 @Composable
-fun PermissionsSettingsScreen(config: ConfigViewModel, onBack: () -> Unit) {
-    SavingSettingsScaffold(config, "Permisos", "Reglas de confirmación y seguridad.", onBack) { PermissionsContent(config) }
+fun PermissionsSettingsScreen(config: ConfigViewModel, onBack: () -> Unit, onCheckConnection: () -> Unit) {
+    SavingSettingsScaffold(config, "Permisos", "Reglas de confirmación y seguridad.", onBack, onCheckConnection) { PermissionsContent(config) }
 }
 
 @Composable
@@ -489,6 +493,7 @@ private fun SavingSettingsScaffold(
     title: String,
     subtitle: String,
     onBack: () -> Unit,
+    onCheckConnection: () -> Unit,
     requireValid: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -501,12 +506,19 @@ private fun SavingSettingsScaffold(
         saveText = if (state.saving) "Guardando…" else "Guardar cambios",
         message = state.loadError ?: state.saveError,
         notes = state.avisos,
+        onCheckConnection = if (state.connectionError) onCheckConnection else null,
         // Si el servidor ajustó algo (avisos), se muestra antes de salir
         onSave = { config.save(completeSetup = false, onSaved = { if (config.state.value.avisos.isEmpty()) onBack() }) },
     ) {
         when (state.phase) {
             ConfigPhase.Loading -> CircularProgressIndicator(color = LinkBlue)
-            ConfigPhase.LoadFailed -> SecondaryButton("Reintentar", { config.load() })
+            ConfigPhase.LoadFailed -> Column {
+                SecondaryButton("Reintentar", { config.load() })
+                if (state.connectionError) {
+                    Spacer(Modifier.height(10.dp))
+                    SecondaryButton("Revisar conexión", onCheckConnection)
+                }
+            }
             ConfigPhase.Ready -> content()
         }
     }
@@ -521,6 +533,7 @@ private fun SettingsDetailScaffold(
     saveText: String = "Guardar cambios",
     message: String? = null,
     notes: List<String> = emptyList(),
+    onCheckConnection: (() -> Unit)? = null,
     onSave: () -> Unit = onBack,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -538,6 +551,10 @@ private fun SettingsDetailScaffold(
         if (message != null) {
             ErrorText(message)
             Spacer(Modifier.height(8.dp))
+            if (onCheckConnection != null) {
+                SecondaryButton("Revisar conexión", onCheckConnection)
+                Spacer(Modifier.height(8.dp))
+            }
         }
         // Avisos del servidor (por ejemplo, un servicio que no puede quedar en automático)
         notes.forEach {

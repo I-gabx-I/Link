@@ -29,7 +29,7 @@ import com.example.link.ui.components.SecondaryButton
 import com.example.link.ui.theme.LinkMuted
 
 @Composable
-fun LoginScreen(viewModel: LoginViewModel, onLoggedIn: () -> Unit) {
+fun LoginScreen(viewModel: LoginViewModel, onLoggedIn: () -> Unit, onCheckConnection: () -> Unit) {
     val state by viewModel.state.collectAsState()
     val focusManager = LocalFocusManager.current
 
@@ -93,6 +93,9 @@ fun LoginScreen(viewModel: LoginViewModel, onLoggedIn: () -> Unit) {
                     viewModel.register()
                 }
             )
+            // Si la dirección guardada del backend es vieja, desde aquí se puede corregir
+            Spacer(Modifier.height(10.dp))
+            SecondaryButton("Revisar conexión", onCheckConnection)
             Spacer(Modifier.height(24.dp))
         }
     }

@@ -2,6 +2,7 @@ package com.example.link.data
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 @Serializable
 data class AppMessageRequest(
@@ -31,6 +32,8 @@ data class AssistantReply(
     // Solo en la respuesta de /app/contacts/import
     val imported: Int = 0,
     val skipped: Int = 0,
+    // Lo pone la app (no viene del servidor): no se pudo llegar al backend, así que conviene revisar la dirección
+    @Transient val connectionError: Boolean = false,
 )
 
 @Serializable
@@ -98,5 +101,6 @@ sealed interface ConfigResult {
     // El servidor rechazó los datos (422)
     data class Invalid(val message: String, val errors: Map<String, String>) : ConfigResult
     // Sin conexión, clave inválida u otro fallo: lo ingresado no se pierde
-    data class Failure(val message: String) : ConfigResult
+    // connection = true cuando no se pudo llegar al backend (dirección vieja, sin red)
+    data class Failure(val message: String, val connection: Boolean = false) : ConfigResult
 }
