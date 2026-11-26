@@ -4,7 +4,7 @@ from fastapi import FastAPI, Request, Header, HTTPException, UploadFile, File, F
 from pydantic import BaseModel
 from dotenv import load_dotenv
 from interfaces.telegram_adapter import handle_update
-from interfaces.app_adapter import handle_app_message, handle_app_document, handle_contacts_import
+from interfaces.app_adapter import handle_app_message, handle_app_document, handle_contacts_import, handle_get_config, handle_put_config
 
 load_dotenv()
 
@@ -20,6 +20,12 @@ MAX_IMPORT_CONTACTS = 200  # contactos por llamada de importación
 class AppMessage(BaseModel):
     install_id: str
     message: str
+
+
+class ConfigIn(BaseModel):
+    install_id: str
+    profile: dict | None = None
+    services: list | None = None
 
 
 class ContactIn(BaseModel):
@@ -75,3 +81,16 @@ async def app_contacts_import(body: ContactsImport, x_app_secret: str = Header(d
     if len(body.contacts) > MAX_IMPORT_CONTACTS:
         return {"type": "error", "reply": f"Envía los contactos en grupos de máximo {MAX_IMPORT_CONTACTS}."}
     return await handle_contacts_import(body.install_id, [c.model_dump() for c in body.contacts])
+
+
+@app.get("/app/config")
+async def app_get_config(install_id: str, x_app_secret: str = Header(default="")):
+    _check_app_secret(x_app_secret)
+    return await handle_get_config(install_id)
+
+
+@app.put("/app/config")
+async def app_put_config(body: ConfigIn, x_app_secret: str = Header(default="")):
+    _check_app_secret(x_app_secret)
+    # El Gateway solo valida la clave y reenvía; las reglas de la configuración viven en el Orchestrator
+    return await handle_put_config(body.install_id, body.profile, body.services)

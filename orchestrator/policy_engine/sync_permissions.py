@@ -15,10 +15,16 @@ def sync_all_users():
     for doc in docs:
         data = doc.to_dict()
         current = set(data.get("granted_tools", []))
-        missing = all_tools - current
+        # Si el cuidador ya configuró (known_tools), solo se agregan las herramientas que
+        # no existían cuando configuró; así no se vuelve a habilitar lo que desactivó.
+        known = data.get("known_tools")
+        missing = (all_tools - current) if known is None else (all_tools - set(known))
         if missing:
             new_granted = sorted(current | missing)
-            doc.reference.update({"granted_tools": new_granted})
+            update = {"granted_tools": new_granted}
+            if known is not None:
+                update["known_tools"] = sorted(all_tools)
+            doc.reference.update(update)
             print(f"[sync] {doc.id}: +{sorted(missing)}")
             updated += 1
     print(f"[sync] listo. {updated} de {len(docs)} usuario(s) actualizados.")
