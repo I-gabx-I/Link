@@ -31,3 +31,5 @@ logs/*
 # Archivos compartidos (contienen secretos, no se suben)
 shared_files/*
 !shared_files/.gitkeep
+# Configuracion local de Claude Code
+.claude/settings.local.json
