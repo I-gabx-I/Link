@@ -83,6 +83,20 @@ El MD 2 sigue siendo válido como historial. Sus Fases 0 a 4 están terminadas y
 
 **Decisión (29 de octubre):** se diseña para dos teléfonos, porque el cuidador administra a distancia y así el historial y el kill switch funcionan sin tener el teléfono del adulto mayor en la mano. Se construye primero en un solo teléfono, con el cuidador y el adulto mayor como identidades separadas desde el inicio, y después se agrega la vinculación del segundo teléfono.
 
+**Avance (branch `p2-configuracion`, detalle en `docs/P2_CONFIG_REPORTE.md`): "El panel del cuidador configura lo real", hecho para un solo teléfono.**
+- **Hecho:**
+  - Catálogo único de 13 servicios en el Orchestrator, verificado al arrancar.
+  - `GET` y `PUT /app/config` con validación en el servidor (`422` en español) y piso del sistema (el cuidador endurece, nunca afloja).
+  - El Policy Engine respeta `granted_tools` y `confirm_tools`.
+  - Registro de cambios en `config_audit` (adelanto de P4).
+  - La app: el flujo inicial y las pantallas de Configuración (Datos, Aplicaciones, Permisos) usan el servidor, y el saludo del adulto mayor usa su nombre.
+  - Con la sesión iniciada y la configuración completa, la app va directo al panel.
+- **Pendiente de P2:**
+  - Verificar el token de Firebase en el Gateway y eliminar `APP_SHARED_SECRET`.
+  - Roles separados (cuidador y adulto mayor) y la vinculación del segundo teléfono con un código.
+  - Probar el flujo en teléfono.
+  - Los contactos importantes del mockup siguen siendo decorativos.
+
 **Definición de Terminado:**
 - [ ] Un cuidador crea su cuenta e inicia sesión.
 - [ ] El cuidador vincula el teléfono del adulto mayor con un código, sin que el adulto mayor use contraseña.
