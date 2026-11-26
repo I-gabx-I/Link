@@ -115,6 +115,19 @@ class AssistantViewModel(
         else -> reply.reply
     }
 
+    // La persona tocó un PDF de "¿Es alguno de estos?": se lee con la misma pregunta de antes
+    fun pickDocument(name: String) {
+        val current = _state.value
+        val question = current.reply?.params?.get("question").orEmpty()
+        if (current.sending) return
+        _state.update { it.copy(sending = true, reply = AssistantReply(ReplyType.DEVICE_ACTION, "Buscando el documento…")) }
+        viewModelScope.launch {
+            val reply = deviceActions.documentByName(name, question)
+            _state.update { it.copy(sending = false, reply = reply) }
+            if (speakReplies) speak(reply)
+        }
+    }
+
     // ---- Envío (común a escribir y hablar) ----
 
     private fun submit(message: String, clearInput: Boolean = false) {

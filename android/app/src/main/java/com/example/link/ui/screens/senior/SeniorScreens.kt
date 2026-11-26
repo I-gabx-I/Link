@@ -302,7 +302,8 @@ fun ListeningScreen(
                 onConfirm = viewModel::confirm,
                 onCancel = viewModel::cancel,
                 onSpeak = { viewModel.speak(reply) },
-                onCheckConnection = onCheckConnection
+                onCheckConnection = onCheckConnection,
+                onPickSuggestion = viewModel::pickDocument
             )
             Spacer(Modifier.height(20.dp))
             state.voiceMessage?.let {

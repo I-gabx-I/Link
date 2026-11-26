@@ -69,6 +69,16 @@ class GuardianRepository(private val store: ConnectionStore) {
             }
         }
 
+    // Pregunta al asistente cuál de estos NOMBRES de PDF es el que la persona buscó. Nunca se envía contenido.
+    suspend fun matchDocument(query: String, names: List<String>): AssistantReply =
+        callBackend {
+            client.post("${store.baseUrl.trimEnd('/')}/app/document/match") {
+                header("X-App-Secret", store.appSecret)
+                contentType(ContentType.Application.Json)
+                setBody(DocumentMatchRequest(store.installId, query, names))
+            }
+        }
+
     // Sube un PDF del teléfono para que el asistente responda una pregunta sobre él.
     suspend fun sendDocument(question: String, filename: String, bytes: ByteArray): AssistantReply =
         callBackend {

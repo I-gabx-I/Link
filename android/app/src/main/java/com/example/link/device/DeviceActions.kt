@@ -10,6 +10,8 @@ import android.provider.MediaStore
 import com.example.link.data.AssistantReply
 import com.example.link.data.DocumentAccessMode
 import com.example.link.data.DocumentFinder
+import com.example.link.data.DocumentMatcher
+import com.example.link.data.FoundDocument
 import com.example.link.data.DocumentsStore
 import com.example.link.data.GuardianRepository
 import com.example.link.data.ReplyType
@@ -50,16 +52,55 @@ class DeviceActions(
             )
         }
 
-        // Buscar y leer el archivo es trabajo de disco: fuera del hilo principal
-        val found = withContext(Dispatchers.IO) { finder.find(query, documents.mode, documents.folderUri) }
-            ?: return AssistantReply(ReplyType.INFO, "No encontré un PDF llamado \"$query\".")
+        // Recorrer carpetas y leer el archivo es trabajo de disco: fuera del hilo principal
+        val pdfs = withContext(Dispatchers.IO) { finder.list(documents.mode, documents.folderUri) }
+        if (pdfs.isEmpty()) {
+            return AssistantReply(
+                ReplyType.INFO,
+                "No encontré ningún PDF en ${if (documents.mode == DocumentAccessMode.FOLDER) "la carpeta que elegiste" else "el teléfono"}."
+            )
+        }
+        val finalQuestion = question.ifBlank { "Haz un resumen breve" }
 
+        // 1) Búsqueda local tolerante   2) si no hay una coincidencia clara, el asistente elige entre los NOMBRES
+        // 3) si tampoco, se le ofrecen a la persona los más recientes
+        val found = DocumentMatcher.pickClear(query, pdfs) { it.name }
+            ?: askAssistantToPick(query, pdfs)
+            ?: return notFound(query, finalQuestion, pdfs)
+        return readAndAsk(found, finalQuestion)
+    }
+
+    // La persona tocó uno de los PDF sugeridos ("¿Es alguno de estos?"): sigue el flujo normal con la misma pregunta
+    suspend fun documentByName(name: String, question: String): AssistantReply {
+        val pdfs = withContext(Dispatchers.IO) { finder.list(documents.mode, documents.folderUri) }
+        val found = pdfs.firstOrNull { it.name == name }
+            ?: return AssistantReply(ReplyType.INFO, "Ya no encuentro el PDF \"$name\". Intenta de nuevo.")
+        return readAndAsk(found, question.ifBlank { "Haz un resumen breve" })
+    }
+
+    // Solo viaja la lista de NOMBRES (los 50 más recientes), nunca el contenido de ningún archivo.
+    // Si el servicio no responde, no es un error: se sigue con las sugerencias.
+    private suspend fun askAssistantToPick(query: String, pdfs: List<FoundDocument>): FoundDocument? {
+        val names = pdfs.map { it.name }.distinct().take(MAX_NAMES_TO_ASSISTANT)
+        val reply = repository.matchDocument(query, names)
+        val chosen = reply.match ?: return null
+        return pdfs.firstOrNull { it.name == chosen }
+    }
+
+    private fun notFound(query: String, question: String, pdfs: List<FoundDocument>) = AssistantReply(
+        ReplyType.INFO,
+        "No encontré un PDF llamado \"$query\". ¿Es alguno de estos?",
+        params = mapOf("question" to question),
+        suggestions = pdfs.map { it.name }.distinct().take(MAX_SUGGESTIONS),
+    )
+
+    private suspend fun readAndAsk(found: FoundDocument, question: String): AssistantReply {
         if (found.sizeBytes > MAX_PDF_BYTES) return tooBig()
         val bytes = withContext(Dispatchers.IO) { runCatching { found.readUpTo(MAX_PDF_BYTES) }.getOrNull() }
             ?: return AssistantReply(ReplyType.ERROR, "No pude abrir el PDF \"${found.name}\". Intenta de nuevo.")
         if (bytes.size > MAX_PDF_BYTES) return tooBig()
 
-        return repository.sendDocument(question.ifBlank { "Haz un resumen breve" }, found.name, bytes)
+        return repository.sendDocument(question, found.name, bytes)
     }
 
     // Linterna: se usa la primera cámara que tenga flash. No pide ningún permiso.
@@ -94,5 +135,7 @@ class DeviceActions(
 
     companion object {
         const val MAX_PDF_BYTES = 10 * 1024 * 1024
+        private const val MAX_NAMES_TO_ASSISTANT = 50
+        private const val MAX_SUGGESTIONS = 5
     }
 }

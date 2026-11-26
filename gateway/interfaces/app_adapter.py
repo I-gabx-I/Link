@@ -90,3 +90,18 @@ async def handle_put_config(install_id: str, profile, services):
         status_code=503,
         content={"type": "error", "reply": "No pude comunicarme con el asistente para guardar la configuración."},
     )
+
+
+async def handle_document_match(install_id: str, query: str, names: list[str]) -> dict:
+    internal_user_id = resolve_app_user(install_id)
+
+    try:
+        async with httpx.AsyncClient(timeout=45.0) as client:
+            response = await client.post(
+                f"{ORCHESTRATOR_URL}/document/match",
+                json={"internal_user_id": internal_user_id, "query": query, "names": names},
+            )
+            response.raise_for_status()
+            return response.json()
+    except httpx.HTTPError:
+        return {"type": "error", "reply": "No pude comunicarme con el asistente para buscar el documento. Intenta de nuevo."}

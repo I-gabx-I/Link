@@ -4,7 +4,7 @@ from fastapi import FastAPI, Request, Header, HTTPException, UploadFile, File, F
 from pydantic import BaseModel
 from dotenv import load_dotenv
 from interfaces.telegram_adapter import handle_update
-from interfaces.app_adapter import handle_app_message, handle_app_document, handle_contacts_import, handle_get_config, handle_put_config
+from interfaces.app_adapter import handle_app_message, handle_app_document, handle_contacts_import, handle_get_config, handle_put_config, handle_document_match
 
 load_dotenv()
 
@@ -26,6 +26,15 @@ class ConfigIn(BaseModel):
     install_id: str
     profile: dict | None = None
     services: list | None = None
+
+
+MAX_MATCH_NAMES = 50  # nombres de PDF por consulta de /app/document/match
+
+
+class DocumentMatchIn(BaseModel):
+    install_id: str
+    query: str
+    names: list[str]
 
 
 class ContactIn(BaseModel):
@@ -94,3 +103,12 @@ async def app_put_config(body: ConfigIn, x_app_secret: str = Header(default=""))
     _check_app_secret(x_app_secret)
     # El Gateway solo valida la clave y reenvía; las reglas de la configuración viven en el Orchestrator
     return await handle_put_config(body.install_id, body.profile, body.services)
+
+
+@app.post("/app/document/match")
+async def app_document_match(body: DocumentMatchIn, x_app_secret: str = Header(default="")):
+    """Recibe solo NOMBRES de archivo (nunca contenido) para que el asistente elija cuál buscó la persona."""
+    _check_app_secret(x_app_secret)
+    if len(body.names) > MAX_MATCH_NAMES:
+        return {"type": "error", "reply": f"Envía como máximo {MAX_MATCH_NAMES} nombres."}
+    return await handle_document_match(body.install_id, body.query, body.names)

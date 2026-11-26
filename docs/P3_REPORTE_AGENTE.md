@@ -316,3 +316,61 @@ App
 8. **Número elegido:** el contacto con varios números debe quedar con el móvil (probar "llama a <ese contacto>" y comprobar que el marcador abre con el móvil).
 9. **Ambigüedad por voz o texto:** "Mándale por WhatsApp a María que hola" → debe responder listando "María López, María Pérez…" y **no** pedir confirmación; repetir con el nombre completo → confirmación y botón "Abrir".
 10. Fallo de red a mitad de importación (apagar datos durante una importación grande): debe mostrar el error y cuántos alcanzó a importar; reintentar no duplica.
+
+### T12 — Búsqueda de PDF tolerante
+
+**Problema (visto en pruebas reales):** los PDF se guardan con números, guiones y guiones bajos ("Poliza_GT-2026_0012.pdf") y la búsqueda por subcadena exacta no los encontraba.
+
+**Estado:** backend probado con `curl`; el buscador local tiene 11 pruebas unitarias que pasan; la app compila (`assembleDebug`) y se instaló en el teléfono de Marcos con `adb install -r`. **El flujo en la app no se probó**: no manejé la interfaz del teléfono (solo instalé el APK y copié PDF de prueba). Está pendiente de la lista manual de abajo.
+
+**Cómo busca ahora** (`DeviceActions.documentQuery`)
+1. Lista los PDF del alcance autorizado, del más reciente al más antiguo.
+2. **"El último PDF" / "el PDF que descargué" / "el PDF"** a secas: usa el más reciente. Con un tema ("el último contrato"), el más reciente de ese tema.
+3. **Búsqueda local tolerante** (`data/DocumentMatcher.kt`, lógica pura):
+   - nombre y consulta pasan a palabras sueltas (minúsculas, sin tildes; `_ - .`, paréntesis y dígitos son separadores);
+   - se ignoran palabras de relleno ("el", "del", "pdf", "busca"…);
+   - cada palabra pedida puntúa 3 si es igual a una del nombre, 2 si es parcial ("poliz" ↔ "poliza", en cualquier dirección) y 1 si está contenida;
+   - es **clara** si el puntaje es ≥ 2 y cubre al menos la mitad de las palabras pedidas; ante un empate gana el más reciente.
+4. **Sin coincidencia clara:** `POST /app/document/match` con **solo los nombres** de los 50 PDF más recientes. Gemini devuelve el número de la lista o ninguno, y se valida contra la lista (no puede inventar un nombre). Si el servicio falla, no es un error: se sigue al paso 5.
+5. **Sin match:** la tarjeta dice "No encontré un PDF llamado … ¿Es alguno de estos?" con los **5 más recientes como botones**; al tocar uno se sigue el flujo normal con la misma pregunta.
+
+**Archivos**
+- `orchestrator/llm_planner/planner.py`: `match_document_name`, con la misma `_call_gemini` robusta de T9 (cadena de modelos, reintento y presupuesto de 20 s). Recibe nombres numerados y responde `{"index": n | null}`. El texto del prompt trata los nombres como datos.
+- `orchestrator/main.py`: `POST /document/match`. Valida el permiso de `document_query`, recorta a 50 nombres de 200 caracteres y responde `{"type","match"}`; con el LLM caído, `error` "saturado".
+- `gateway/main.py`, `gateway/interfaces/app_adapter.py`: `POST /app/document/match` (misma validación de clave, máximo 50 nombres, sin lógica de negocio).
+- `data/DocumentMatcher.kt` (nuevo) y `test/.../DocumentMatcherTest.kt` (11 pruebas).
+- `data/DocumentFinder.kt`: `find` se reemplazó por `list` (todos los PDF del alcance, ordenados). Recorre subcarpetas con tope de **8 niveles y 20 000 entradas**.
+- `device/DeviceActions.kt`, `data/GuardianRepository.kt`, `data/AppModels.kt`, `AssistantViewModel.kt`, `AssistantScreen.kt` (`ReplyCard`), `SeniorScreens.kt`: flujo de arriba y botones de sugerencia (también en la pantalla de voz).
+
+**Qué carpetas alcanza cada modo**
+- **Una carpeta:** la carpeta elegida y todas sus subcarpetas (hasta 8 niveles). **Nada fuera de ella.** Los documentos de WhatsApp quedan fuera salvo que la persona elija esa carpeta; en Android 11+ el selector del sistema puede no permitir elegir `Android/media` (no lo verifiqué).
+- **Todos los archivos** (Android 11+, permiso especial): todo el almacenamiento compartido (Download, Documents, DCIM…) hasta 8 niveles. De `Android/` solo `Android/media`, donde WhatsApp guarda hoy sus documentos (`Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Documents`). `Android/data` y `Android/obb` se saltan. **Antes se saltaba todo `Android/`.** Esa ruta de WhatsApp no la probé (no listé nada del teléfono fuera de mi carpeta de pruebas).
+- Aviso: si el teléfono tiene más de 20 000 entradas en el alcance, el recorrido se corta y el PDF buscado podría quedar fuera.
+
+**Privacidad:** al asistente (Gemini) solo viaja la **lista de nombres** y lo que la persona dijo para buscar, nunca el contenido, y solo con el consentimiento de documentos activo (la app revisa el consentimiento antes de listar nada). Un nombre de archivo puede ser sensible (por ejemplo "Diagnostico_Juan.pdf"); está dicho aquí para que Marcos pueda mencionarlo.
+
+**Pruebas hechas**
+- `/app/document/match` con la lista [`Doc_20261103_0012.pdf`, `Poliza_Seguro-GT_2026_0012.pdf`, `contrato-arrendamiento_v3 (1).pdf`, `IMG_4421.pdf`, `recibo_luz_nov.pdf`]:
+  - "el PDF del seguro" → `Poliza_Seguro-GT_2026_0012.pdf`
+  - "el contrato" → `contrato-arrendamiento_v3 (1).pdf`
+  - "el último PDF" → el primero de la lista (la app ni llega a llamarlo: lo resuelve localmente)
+  - "las instrucciones del horno de microondas" y "receta de cocina" → `match: null`
+  - sin clave → 401
+- `testDebugUnitTest`: 11 de 11 (palabra completa, tildes y mayúsculas, parcial, relleno, "último", empates, sin coincidencia, no es suficiente 1 de 3 palabras).
+- Los 3 PDF de prueba se leen bien con `/app/document` (póliza GT-2026-0012, renta Q3,500, recibo Q412.75).
+- APK instalado con `adb install -r` (conserva los datos de la app). PDF de prueba copiados **solo** a `/sdcard/Download/GuardianPruebas/`.
+- **Regresión completa** (calendario, Cayalá, música, notas, Uber, sudoku, WhatsApp, llamada, linterna, clima, PDF → `device_action`): todo bien.
+
+**PDF de prueba en el teléfono** (no se borran; son ficticios, de la demo):
+`Poliza_Seguro-GT_2026_0012.pdf`, `contrato-arrendamiento_v3 (1).pdf`, `Doc_20261103_0012.pdf` en `/sdcard/Download/GuardianPruebas/`. Contenido: póliza **GT-2026-0012**, renta mensual **Q3,500.00** y recibo de luz total **Q412.75**.
+
+**Pruebas manuales en el teléfono (T12)**
+1. Configuración → Documentos: activar "Permitir que la IA lea mis documentos", "Una carpeta", elegir `Download/GuardianPruebas`.
+2. "Busca el PDF del seguro y dime el número de póliza" → debe responder **GT-2026-0012** (coincidencia local, sin pasar por el asistente).
+3. "Resume el contrato" → renta de Q3,500 y 12 meses. "Busca la poliz…" (parcial) también debe encontrar la póliza.
+4. "Léeme el último PDF" y "el PDF que descargué" → el más reciente (el de los tres que se copió último).
+5. "¿Cuánto es el recibo de luz?" → la palabra "luz" no está en el nombre (`Doc_20261103_0012.pdf`): debe pasar por el asistente o mostrar sugerencias. Si sale "¿Es alguno de estos?", tocar `Doc_20261103_0012.pdf` debe responder **Q412.75** con la misma pregunta.
+6. Pedir algo inexistente ("la receta de cocina") → mensaje y hasta 5 botones con los PDF recientes.
+7. Con el consentimiento apagado debe seguir diciendo que lo active, **sin enviar nada** (ni nombres).
+8. Modo "Todos los archivos" (Android 11+): repetir 2 y 4; comprobar si encuentra PDF de otras carpetas, incluidos los de WhatsApp.
+9. Con el celular sin internet: "Léeme el último PDF" falla al subir (mensaje de conexión); la búsqueda local sigue funcionando.

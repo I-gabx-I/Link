@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 import httpx
 
-from llm_planner.planner import plan_action, answer_from_document
+from llm_planner.planner import plan_action, answer_from_document, match_document_name, NO_MATCH
 from llm_planner.tools_registry import AVAILABLE_TOOLS
 from policy_engine.policy import evaluate as policy_evaluate
 from policy_engine import pending_actions as pending
@@ -98,6 +98,15 @@ class ConfigUpdate(BaseModel):
     internal_user_id: str
     profile: dict | None = None
     services: list | None = None
+
+
+MAX_MATCH_NAMES = 50
+
+
+class DocumentMatchRequest(BaseModel):
+    internal_user_id: str
+    query: str
+    names: list[str]
 
 
 class DocumentRequest(BaseModel):
@@ -464,3 +473,24 @@ def put_config(req: ConfigUpdate):
     result = caregiver_config.save_config(req.internal_user_id, clean, source="app")
     result["avisos"] = clean["avisos"]
     return result
+
+
+@app.post("/document/match")
+async def document_match(req: DocumentMatchRequest):
+    """Elige entre nombres de PDF (nunca su contenido) el que la persona quiso decir."""
+    policy = policy_evaluate("document_query", req.internal_user_id)
+    if policy["allowed"] is False:
+        return {"type": "denied", "reply": BLOCKED_REPLY}
+
+    # Se recortan la lista y cada nombre: es entrada de la app y va a un LLM
+    names = [n.strip()[:200] for n in req.names if isinstance(n, str) and n.strip()][:MAX_MATCH_NAMES]
+    query = req.query.strip()[:200]
+    if not names or not query:
+        return {"type": "info", "reply": "", "match": None}
+
+    chosen = await asyncio.to_thread(match_document_name, query, names)
+    if chosen is None:
+        return {"type": "error", "reply": SATURATED_REPLY}
+    if chosen is NO_MATCH:
+        return {"type": "info", "reply": "", "match": None}
+    return {"type": "result", "reply": "", "match": chosen}

@@ -78,7 +78,8 @@ fun AssistantScreen(viewModel: AssistantViewModel, onBack: () -> Unit, onCheckCo
                     onConfirm = viewModel::confirm,
                     onCancel = viewModel::cancel,
                     onSpeak = { viewModel.speak(reply) },
-                    onCheckConnection = onCheckConnection
+                    onCheckConnection = onCheckConnection,
+                    onPickSuggestion = viewModel::pickDocument
                 )
             }
             state.voiceMessage?.let {
@@ -98,7 +99,8 @@ fun ReplyCard(
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
     onSpeak: () -> Unit,
-    onCheckConnection: (() -> Unit)? = null
+    onCheckConnection: (() -> Unit)? = null,
+    onPickSuggestion: ((String) -> Unit)? = null
 ) {
     val uriHandler = LocalUriHandler.current
     val (label, color) = when (reply.type) {
@@ -129,6 +131,13 @@ fun ReplyCard(
             if (reply.connectionError && onCheckConnection != null) {
                 Spacer(Modifier.height(16.dp))
                 PrimaryButton("Revisar conexión", onCheckConnection)
+            }
+            // "¿Es alguno de estos?": los PDF más recientes como botones
+            if (reply.suggestions.isNotEmpty() && onPickSuggestion != null) {
+                reply.suggestions.forEach { name ->
+                    Spacer(Modifier.height(10.dp))
+                    SecondaryButton(name, onClick = { onPickSuggestion(name) })
+                }
             }
             reply.actionUrl?.let { url ->
                 Spacer(Modifier.height(16.dp))

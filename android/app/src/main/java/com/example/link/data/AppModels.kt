@@ -34,6 +34,17 @@ data class AssistantReply(
     val skipped: Int = 0,
     // Lo pone la app (no viene del servidor): no se pudo llegar al backend, así que conviene revisar la dirección
     @Transient val connectionError: Boolean = false,
+    // Solo en la respuesta de /app/document/match: el nombre de PDF que eligió el asistente (o null)
+    val match: String? = null,
+    // Lo pone la app: PDF recientes para "¿Es alguno de estos?" (al tocar uno, sigue con la misma pregunta)
+    @Transient val suggestions: List<String> = emptyList(),
+)
+
+@Serializable
+data class DocumentMatchRequest(
+    @SerialName("install_id") val installId: String,
+    val query: String,
+    val names: List<String>,
 )
 
 @Serializable

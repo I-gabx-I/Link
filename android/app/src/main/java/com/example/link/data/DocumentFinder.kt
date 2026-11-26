@@ -28,20 +28,25 @@ class FoundDocument(
     }
 }
 
-// Busca PDF por nombre en el teléfono. No usa librerías extra: DocumentsContract para una carpeta
-// elegida por la persona, o File si concedió "Todos los archivos".
+// Lista los PDF del alcance autorizado, del más reciente al más antiguo. No usa librerías extra:
+// DocumentsContract para una carpeta elegida por la persona, o File si concedió "Todos los archivos".
+//
+// Alcance de cada modo (con tope de profundidad y de archivos, ver MAX_DEPTH y MAX_ENTRIES):
+// - "Una carpeta": esa carpeta y todas sus subcarpetas. Nada fuera de ella.
+// - "Todos los archivos": todo el almacenamiento compartido (Download, Documents, DCIM...), y de
+//   Android/ solo Android/media (ahí está la carpeta de documentos de WhatsApp en teléfonos nuevos).
+//   Android/data y Android/obb no se leen: son datos privados de otras apps.
 class DocumentFinder(private val context: Context) {
 
-    fun find(query: String, mode: DocumentAccessMode, folderUri: String?): FoundDocument? {
-        val wanted = query.normalizedForSearch()
-        if (wanted.isEmpty()) return null
-        return when (mode) {
-            DocumentAccessMode.FOLDER -> folderUri?.let { searchTree(Uri.parse(it), wanted) }
-            DocumentAccessMode.ALL_FILES -> searchAllFiles(wanted)
+    fun list(mode: DocumentAccessMode, folderUri: String?): List<FoundDocument> {
+        val all = when (mode) {
+            DocumentAccessMode.FOLDER -> folderUri?.let { listTree(Uri.parse(it)) } ?: emptyList()
+            DocumentAccessMode.ALL_FILES -> listAllFiles()
         }
+        return all.sortedByDescending { it.lastModified }
     }
 
-    private fun searchTree(treeUri: Uri, wanted: String): FoundDocument? {
+    private fun listTree(treeUri: Uri): List<FoundDocument> {
         val resolver = context.contentResolver
         val columns = arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
@@ -50,13 +55,15 @@ class DocumentFinder(private val context: Context) {
             DocumentsContract.Document.COLUMN_LAST_MODIFIED,
             DocumentsContract.Document.COLUMN_SIZE,
         )
-        var best: FoundDocument? = null
+        val found = mutableListOf<FoundDocument>()
         var visited = 0
-        val pendingFolders = ArrayDeque<String>()
-        pendingFolders.add(DocumentsContract.getTreeDocumentId(treeUri))
+        // Cada carpeta pendiente lleva su profundidad (la raíz es 0)
+        val pendingFolders = ArrayDeque<Pair<String, Int>>()
+        pendingFolders.add(DocumentsContract.getTreeDocumentId(treeUri) to 0)
 
         while (pendingFolders.isNotEmpty() && visited < MAX_ENTRIES) {
-            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, pendingFolders.removeFirst())
+            val (folderId, depth) = pendingFolders.removeFirst()
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, folderId)
             val cursor = runCatching { resolver.query(childrenUri, columns, null, null, null) }.getOrNull() ?: continue
             cursor.use {
                 while (it.moveToNext() && visited < MAX_ENTRIES) {
@@ -65,33 +72,30 @@ class DocumentFinder(private val context: Context) {
                     val name = it.getString(1) ?: continue
                     val mime = it.getString(2)
                     if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-                        pendingFolders.add(id)
-                    } else if (isPdf(name, mime) && name.normalizedForSearch().contains(wanted)) {
+                        if (depth < MAX_DEPTH) pendingFolders.add(id to depth + 1)
+                    } else if (isPdf(name, mime)) {
                         val modified = if (it.isNull(3)) 0L else it.getLong(3)
-                        val current = best
-                        if (current == null || modified > current.lastModified) {
-                            val documentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, id)
-                            val size = if (it.isNull(4)) -1L else it.getLong(4)
-                            best = FoundDocument(name, size, modified) { resolver.openInputStream(documentUri) }
-                        }
+                        val size = if (it.isNull(4)) -1L else it.getLong(4)
+                        val documentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, id)
+                        found += FoundDocument(name, size, modified) { resolver.openInputStream(documentUri) }
                     }
                 }
             }
         }
-        return best
+        return found
     }
 
-    private fun searchAllFiles(wanted: String): FoundDocument? {
-        if (!hasAllFilesAccess()) return null
+    private fun listAllFiles(): List<FoundDocument> {
+        if (!hasAllFilesAccess()) return emptyList()
         val root = Environment.getExternalStorageDirectory()
-        val best = root.walkTopDown()
+        return root.walkTopDown()
             .maxDepth(MAX_DEPTH)
-            .onEnter { it.name != "Android" } // datos privados de otras apps: no se pueden leer
+            // Android/data y Android/obb son privados de otras apps; Android/media sí se puede leer
+            .onEnter { it.parentFile?.name != "Android" || it.name == "media" }
             .take(MAX_ENTRIES)
-            .filter { it.isFile && isPdf(it.name, null) && it.name.normalizedForSearch().contains(wanted) }
-            .maxByOrNull { it.lastModified() }
-            ?: return null
-        return best.toFoundDocument()
+            .filter { it.isFile && isPdf(it.name, null) }
+            .map { it.toFoundDocument() }
+            .toList()
     }
 
     private fun File.toFoundDocument() = FoundDocument(name, length(), lastModified()) { inputStream() }
