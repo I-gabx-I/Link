@@ -41,27 +41,38 @@ RISK_LEVELS = {
 DEFAULT_GRANTED_TOOLS = list(RISK_LEVELS.keys())
 
 
-def _get_or_create_permissions(internal_user_id: str) -> list:
+def get_or_create_permissions(internal_user_id: str) -> dict:
+    """Devuelve el documento de permisos: granted_tools y confirm_tools.
+
+    Un usuario sin configuración queda con todo habilitado y sin confirmaciones extra.
+    """
     doc_ref = db.collection("permissions").document(internal_user_id)
     doc = doc_ref.get()
     if doc.exists:
-        return doc.to_dict().get("granted_tools", [])
+        data = doc.to_dict()
+        return {
+            "granted_tools": data.get("granted_tools", []),
+            "confirm_tools": data.get("confirm_tools", []),
+            "known_tools": data.get("known_tools"),
+        }
     doc_ref.set({"granted_tools": DEFAULT_GRANTED_TOOLS})
-    return DEFAULT_GRANTED_TOOLS
+    return {"granted_tools": DEFAULT_GRANTED_TOOLS, "confirm_tools": [], "known_tools": None}
 
 
 def evaluate(tool: str, internal_user_id: str) -> dict:
     if tool not in RISK_LEVELS:
         return {"allowed": False, "reason": "herramienta_no_reconocida", "risk": None}
 
-    granted_tools = _get_or_create_permissions(internal_user_id)
-    if tool not in granted_tools:
-        return {"allowed": False, "reason": "sin_permiso", "risk": RISK_LEVELS[tool]}
-
+    permissions = get_or_create_permissions(internal_user_id)
     risk = RISK_LEVELS[tool]
+    # El cuidador desactivó el servicio de esta herramienta
+    if tool not in permissions["granted_tools"]:
+        return {"allowed": False, "reason": "bloqueado_por_cuidador", "risk": risk}
+
     if risk >= 5:
         return {"allowed": False, "reason": "riesgo_bloqueado", "risk": risk}
-    if risk >= 3:
+    # Riesgo alto, o el cuidador exigió confirmación para esta herramienta
+    if risk >= 3 or tool in permissions["confirm_tools"]:
         return {"allowed": "requiere_confirmacion", "reason": None, "risk": risk}
 
     return {"allowed": True, "reason": None, "risk": risk}

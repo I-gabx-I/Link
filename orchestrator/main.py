@@ -10,6 +10,7 @@ from llm_planner.planner import plan_action, answer_from_document
 from llm_planner.tools_registry import AVAILABLE_TOOLS
 from policy_engine.policy import evaluate as policy_evaluate
 from policy_engine import pending_actions as pending
+from policy_engine import config as caregiver_config
 
 app = FastAPI(title="Orchestrator")
 
@@ -67,6 +68,7 @@ DEVICE_TOOLS = {
 }
 
 
+BLOCKED_REPLY = "Tu cuidador desactivó este servicio. Si lo necesitas, pídele que lo active."
 SATURATED_REPLY = "El asistente está saturado en este momento, intenta de nuevo en unos segundos."
 NOT_UNDERSTOOD_REPLY = "No te entendí bien. ¿Me lo puedes decir de otra forma, una cosa a la vez?"
 EXTRA_ACTIONS_NOTE = "Hice lo primero que pediste; para lo demás, pídemelo de nuevo."
@@ -90,6 +92,12 @@ class ImportedContact(BaseModel):
 class ContactsImportRequest(BaseModel):
     internal_user_id: str
     contacts: list[ImportedContact]
+
+
+class ConfigUpdate(BaseModel):
+    internal_user_id: str
+    profile: dict | None = None
+    services: list | None = None
 
 
 class DocumentRequest(BaseModel):
@@ -124,7 +132,41 @@ def _summarize_action(tool: str, params: dict) -> str:
         return f"Llamar a {params.get('contact')}."
     if tool == "food_order":
         return f"Pedir por WhatsApp a {params.get('restaurant')}: {params.get('order')}."
-    return f"Ejecutar '{tool}'."
+    if tool == "media_search":
+        return f"Buscar música o videos: {params.get('query')}."
+    if tool == "navigate_to":
+        return f"Abrir la ruta hacia {params.get('destination')}."
+    if tool == "store_search":
+        return f"Buscar en Google Play: {params.get('query')}."
+    if tool == "note_add":
+        return f"Guardar la nota: \"{params.get('text')}\"."
+    if tool == "note_list":
+        return "Leer tus notas."
+    if tool == "calendar_read":
+        return "Ver tus próximos eventos del calendario."
+    if tool == "weather_get":
+        return f"Consultar el clima{' en ' + params['place'] if params.get('place') else ''}."
+    if tool == "document_query":
+        return f"Buscar el documento '{params.get('query')}' en el teléfono y leerlo."
+    if tool == "flashlight":
+        return "Prender la linterna." if params.get("state") == "on" else "Apagar la linterna."
+    if tool == "camera_open":
+        return "Abrir la cámara."
+    if tool == "place_add":
+        return f"Guardar el lugar {params.get('name')}: {params.get('address')}."
+    if tool == "place_list":
+        return "Leer tus lugares guardados."
+    if tool == "contact_add":
+        return f"Guardar el contacto {params.get('name')}."
+    if tool == "contact_list":
+        return "Leer tu lista de contactos."
+    if tool == "file_read":
+        return f"Buscar el archivo '{params.get('query')}'."
+    return "Hacer lo que pediste."
+
+def _device_action(tool: str, params: dict) -> dict:
+    return {"type": "device_action", "reply": DEVICE_TOOLS[tool], "action": tool, "params": params}
+
 
 async def _execute_tool(tool: str, params: dict, internal_user_id: str) -> dict:
     if tool == "food_order":
@@ -238,6 +280,11 @@ async def process(msg: IncomingMessage):
         verdict = pending.classify_confirmation(msg.message)
         if verdict == "yes":
             pending.clear_pending(msg.internal_user_id)
+            # El cuidador pudo desactivar el servicio mientras esperaba la confirmación
+            if policy_evaluate(pending_action["tool"], msg.internal_user_id)["allowed"] is False:
+                return {"type": "denied", "reply": BLOCKED_REPLY}
+            if pending_action["tool"] in DEVICE_TOOLS:
+                return _device_action(pending_action["tool"], pending_action["params"])
             return await _execute_tool(pending_action["tool"], pending_action["params"], msg.internal_user_id)
         if verdict == "no":
             pending.clear_pending(msg.internal_user_id)
@@ -280,6 +327,16 @@ async def _handle_decision(decision: dict, msg: IncomingMessage) -> dict:
 
     params = decision.get("params", {})
 
+    # La política va primero: si el cuidador desactivó el servicio, no tiene sentido
+    # buscar el contacto ni pedir confirmación
+    policy = policy_evaluate(tool, msg.internal_user_id)
+    if policy["allowed"] is False:
+        if policy["reason"] == "bloqueado_por_cuidador":
+            return {"type": "denied", "reply": BLOCKED_REPLY}
+        if policy["reason"] == "riesgo_bloqueado":
+            return {"type": "denied", "reply": "Esa acción está bloqueada por su nivel de riesgo."}
+        return {"type": "denied", "reply": "No encontré una acción para hacer eso todavía."}
+
     if tool in CONTACT_TOOLS:
         params, early_reply = await _resolve_contact_params(tool, params, msg.internal_user_id)
         if early_reply:
@@ -287,15 +344,6 @@ async def _handle_decision(decision: dict, msg: IncomingMessage) -> dict:
 
     if tool in PLACE_TOOLS:
         params = await _resolve_place_params(params, msg.internal_user_id)
-
-    policy = policy_evaluate(tool, msg.internal_user_id)
-
-    if policy["allowed"] is False:
-        if policy["reason"] == "sin_permiso":
-            return {"type": "denied", "reply": f"No tienes permiso otorgado para usar '{tool}' en este momento."}
-        if policy["reason"] == "riesgo_bloqueado":
-            return {"type": "denied", "reply": "Esa acción está bloqueada por su nivel de riesgo."}
-        return {"type": "denied", "reply": "No encontré una acción para hacer eso todavía."}
 
     if policy["allowed"] == "requiere_confirmacion":
         summary = _summarize_action(tool, params)
@@ -307,7 +355,7 @@ async def _handle_decision(decision: dict, msg: IncomingMessage) -> dict:
         }
 
     if tool in DEVICE_TOOLS:
-        return {"type": "device_action", "reply": DEVICE_TOOLS[tool], "action": tool, "params": params}
+        return _device_action(tool, params)
 
     if tool == "chat":
         answer = params.get("answer", "¡Hola! ¿En qué puedo ayudarte?")
@@ -323,8 +371,8 @@ async def contacts_import(req: ContactsImportRequest):
         return {"type": "error", "reply": f"Envía los contactos en grupos de máximo {MAX_IMPORT_CONTACTS}."}
     # Importar contactos es agregar contactos: se valida el mismo permiso que contact_add
     policy = policy_evaluate("contact_add", req.internal_user_id)
-    if policy["allowed"] is not True:
-        return {"type": "denied", "reply": "No tienes permiso otorgado para guardar contactos en este momento."}
+    if policy["allowed"] is False:
+        return {"type": "denied", "reply": BLOCKED_REPLY}
 
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
@@ -354,8 +402,9 @@ async def contacts_import(req: ContactsImportRequest):
 async def document(req: DocumentRequest):
     """Lee un PDF que subió la app: agent_file extrae el texto y Gemini responde solo con ese texto."""
     policy = policy_evaluate("document_query", req.internal_user_id)
-    if policy["allowed"] is not True:
-        return {"type": "denied", "reply": "No tienes permiso otorgado para leer documentos en este momento."}
+    # Si el cuidador puso Documentos en "confirmar", la confirmación ya se pidió en el chat
+    if policy["allowed"] is False:
+        return {"type": "denied", "reply": BLOCKED_REPLY}
 
     try:
         # Timeout mayor que el de las demás llamadas: extraer texto de un PDF grande puede tardar
@@ -387,3 +436,31 @@ async def document(req: DocumentRequest):
     if extracted.get("truncated"):
         answer += "\n\n(El documento es muy largo; solo leí la primera parte.)"
     return {"type": "result", "reply": answer}
+
+
+def _validation_error(errors: dict) -> JSONResponse:
+    return JSONResponse(
+        status_code=422,
+        content={
+            "type": "validation_error",
+            "reply": "Revisa los datos marcados y vuelve a intentar.",
+            "errors": errors,
+        },
+    )
+
+
+@app.get("/config")
+def get_config(internal_user_id: str):
+    """Perfil del adulto mayor y estado de cada servicio del catálogo."""
+    return caregiver_config.get_config(internal_user_id)
+
+
+@app.put("/config")
+def put_config(req: ConfigUpdate):
+    """Guarda la configuración del cuidador. La validación (y el piso del sistema) viven aquí."""
+    clean, errors = caregiver_config.validate({"profile": req.profile, "services": req.services})
+    if errors:
+        return _validation_error(errors)
+    result = caregiver_config.save_config(req.internal_user_id, clean, source="app")
+    result["avisos"] = clean["avisos"]
+    return result
