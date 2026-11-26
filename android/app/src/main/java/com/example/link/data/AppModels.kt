@@ -44,3 +44,59 @@ data class ContactsImportRequest(
     @SerialName("install_id") val installId: String,
     val contacts: List<ImportedContact>,
 )
+
+// ---- Configuración del cuidador (GET/PUT /app/config) ----
+
+@Serializable
+data class ProfileConfig(
+    @SerialName("senior_name") val seniorName: String = "",
+    @SerialName("preferred_name") val preferredName: String = "",
+    @SerialName("setup_completed") val setupCompleted: Boolean = false,
+)
+
+// Un servicio del catálogo del servidor: la app no tiene la lista escrita, la dibuja con esto.
+@Serializable
+data class ServiceConfig(
+    val id: String,
+    val nombre: String,
+    val descripcion: String = "",
+    val motivo: String = "", // por qué siempre pide confirmación (solo si mode_locked)
+    val enabled: Boolean = true,
+    val mode: String = MODE_AUTO,
+    @SerialName("mode_locked") val modeLocked: Boolean = false,
+)
+
+@Serializable
+data class CaregiverConfig(
+    val profile: ProfileConfig = ProfileConfig(),
+    val services: List<ServiceConfig> = emptyList(),
+    val avisos: List<String> = emptyList(),
+)
+
+@Serializable
+data class ServiceUpdate(val id: String, val enabled: Boolean, val mode: String)
+
+@Serializable
+data class ConfigUpdateRequest(
+    @SerialName("install_id") val installId: String,
+    val profile: ProfileConfig,
+    val services: List<ServiceUpdate>,
+)
+
+// Cuerpo de un 422: mensajes en español, campo por campo (senior_name, preferred_name, services.<id>…)
+@Serializable
+data class ValidationBody(
+    val reply: String = "",
+    val errors: Map<String, String> = emptyMap(),
+)
+
+const val MODE_AUTO = "auto"
+const val MODE_CONFIRM = "confirm"
+
+sealed interface ConfigResult {
+    data class Success(val config: CaregiverConfig) : ConfigResult
+    // El servidor rechazó los datos (422)
+    data class Invalid(val message: String, val errors: Map<String, String>) : ConfigResult
+    // Sin conexión, clave inválida u otro fallo: lo ingresado no se pierde
+    data class Failure(val message: String) : ConfigResult
+}

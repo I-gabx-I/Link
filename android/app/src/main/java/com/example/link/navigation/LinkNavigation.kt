@@ -1,6 +1,8 @@
 package com.example.link.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -31,14 +33,19 @@ import com.example.link.ui.screens.setup.AppsScreen
 import com.example.link.ui.screens.setup.AppsSettingsScreen
 import com.example.link.ui.screens.setup.CompleteScreen
 import com.example.link.ui.screens.setup.ContactsImportViewModel
+import com.example.link.ui.screens.setup.ConfigErrorTarget
+import com.example.link.ui.screens.setup.ConfigViewModel
 import com.example.link.ui.screens.setup.ContactsScreen
 import com.example.link.ui.screens.setup.ContactsSettingsScreen
 import com.example.link.ui.screens.setup.PermissionsScreen
 import com.example.link.ui.screens.setup.PermissionsSettingsScreen
 import com.example.link.ui.screens.setup.SeniorDataScreen
+import com.example.link.ui.screens.setup.SeniorDataSettingsScreen
+import com.example.link.ui.screens.start.StartScreen
 
 private object Routes {
     const val Login = "auth/login"
+    const val Start = "start"
     const val AccountType = "setup/account-type"
     const val SeniorData = "setup/senior-data"
     const val Contacts = "setup/contacts"
@@ -49,6 +56,7 @@ private object Routes {
     const val Settings = "caregiver/settings"
     const val Pause = "caregiver/pause"
     const val SettingsContacts = "caregiver/settings/contacts"
+    const val SettingsSeniorData = "caregiver/settings/senior-data"
     const val SettingsApps = "caregiver/settings/apps"
     const val SettingsPermissions = "caregiver/settings/permissions"
     const val Connection = "caregiver/settings/connection"
@@ -62,8 +70,20 @@ private object Routes {
 @Composable
 fun LinkApp(navController: NavHostController = rememberNavController()) {
     val app = LocalContext.current.applicationContext as GuardianApplication
+    // Un solo ViewModel de configuración para todo el flujo y las pantallas de Configuración
+    val config: ConfigViewModel = viewModel { ConfigViewModel(app.repository, app.connectionStore) }
+    val configState by config.state.collectAsState()
+    val seniorName = configState.callName.ifBlank { "tu familiar" }
+    // Con sesión iniciada se pasa por Start, que consulta si la configuración ya se completó
     val startDestination = remember {
-        if (app.authRepository.isSignedIn) Routes.AccountType else Routes.Login
+        if (app.authRepository.isSignedIn) Routes.Start else Routes.Login
+    }
+    val logout = {
+        app.authRepository.signOut()
+        app.connectionStore.setupCompleted = false
+        navController.navigate(Routes.Login) {
+            popUpTo(navController.graph.id) { inclusive = true }
+        }
     }
 
     NavHost(navController = navController, startDestination = startDestination) {
@@ -72,52 +92,86 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
             LoginScreen(
                 viewModel = loginViewModel,
                 onLoggedIn = {
-                    navController.navigate(Routes.AccountType) {
+                    navController.navigate(Routes.Start) {
                         popUpTo(Routes.Login) { inclusive = true }
                     }
                 }
             )
         }
+        composable(Routes.Start) {
+            StartScreen(
+                config = config,
+                setupCompletedBefore = app.connectionStore.setupCompleted,
+                onSetupNeeded = {
+                    navController.navigate(Routes.AccountType) { popUpTo(Routes.Start) { inclusive = true } }
+                },
+                onReady = {
+                    navController.navigate(Routes.Dashboard) { popUpTo(Routes.Start) { inclusive = true } }
+                },
+                onLogout = { logout() }
+            )
+        }
         composable(Routes.AccountType) {
-            AccountTypeScreen(onContinue = { navController.navigate(Routes.SeniorData) })
+            AccountTypeScreen(config = config, onContinue = { navController.navigate(Routes.SeniorData) })
         }
         composable(Routes.SeniorData) {
             SeniorDataScreen(
+                config = config,
                 onBack = { navController.popBackStack() },
                 onContinue = { navController.navigate(Routes.Contacts) }
             )
         }
         composable(Routes.Contacts) {
             ContactsScreen(
-                importViewModel = viewModel { ContactsImportViewModel(app.phoneContactsReader, app.repository) },
+                config = config,
+                importViewModel = viewModel {
+                    ContactsImportViewModel(app.phoneContactsReader, app.repository, config::onContactsImported)
+                },
                 onBack = { navController.popBackStack() },
                 onContinue = { navController.navigate(Routes.Apps) }
             )
         }
         composable(Routes.Apps) {
             AppsScreen(
+                config = config,
                 onBack = { navController.popBackStack() },
                 onContinue = { navController.navigate(Routes.Permissions) }
             )
         }
         composable(Routes.Permissions) {
             PermissionsScreen(
+                config = config,
                 onBack = { navController.popBackStack() },
                 onContinue = { navController.navigate(Routes.Complete) }
             )
         }
         composable(Routes.Complete) {
             CompleteScreen(
+                config = config,
                 onBack = { navController.popBackStack() },
                 onFinish = {
-                    navController.navigate(Routes.Dashboard) {
-                        popUpTo(Routes.AccountType) { inclusive = true }
-                    }
+                    // PUT /app/config con setup_completed = true. Si el servidor rechaza datos (422),
+                    // se vuelve a la pantalla que corresponde, con los mensajes del servidor.
+                    config.save(
+                        completeSetup = true,
+                        onSaved = {
+                            navController.navigate(Routes.Dashboard) {
+                                popUpTo(Routes.AccountType) { inclusive = true }
+                            }
+                        },
+                        onInvalid = { target ->
+                            when (target) {
+                                ConfigErrorTarget.SeniorData -> navController.popBackStack(Routes.SeniorData, inclusive = false)
+                                ConfigErrorTarget.Apps -> navController.popBackStack(Routes.Apps, inclusive = false)
+                            }
+                        }
+                    )
                 }
             )
         }
         composable(Routes.Dashboard) {
             DashboardScreen(
+                seniorName = seniorName,
                 onSettings = { navController.navigateSingle(Routes.Settings) },
                 onPause = { navController.navigateSingle(Routes.Pause) },
                 onSeniorMode = { navController.navigateSingle(Routes.SeniorHome) }
@@ -125,20 +179,17 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
         }
         composable(Routes.Settings) {
             SettingsScreen(
+                seniorName = seniorName,
                 onDashboard = { navController.returnTo(Routes.Dashboard) },
                 onPause = { navController.navigateSingle(Routes.Pause) },
                 onContacts = { navController.navigate(Routes.SettingsContacts) },
+                onSeniorData = { navController.navigate(Routes.SettingsSeniorData) },
                 onApps = { navController.navigate(Routes.SettingsApps) },
                 onPermissions = { navController.navigate(Routes.SettingsPermissions) },
                 onSeniorMode = { navController.navigateSingle(Routes.SeniorHome) },
                 onConnection = { navController.navigate(Routes.Connection) },
                 onDocuments = { navController.navigate(Routes.Documents) },
-                onLogout = {
-                    app.authRepository.signOut()
-                    navController.navigate(Routes.Login) {
-                        popUpTo(navController.graph.id) { inclusive = true }
-                    }
-                }
+                onLogout = { logout() }
             )
         }
         composable(Routes.Connection) {
@@ -153,24 +204,32 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
         }
         composable(Routes.Pause) {
             PauseAssistantScreen(
+                seniorName = seniorName,
                 onDashboard = { navController.returnTo(Routes.Dashboard) },
                 onSettings = { navController.navigateSingle(Routes.Settings) }
             )
         }
         composable(Routes.SettingsContacts) {
             ContactsSettingsScreen(
-                importViewModel = viewModel { ContactsImportViewModel(app.phoneContactsReader, app.repository) },
+                config = config,
+                importViewModel = viewModel {
+                    ContactsImportViewModel(app.phoneContactsReader, app.repository, config::onContactsImported)
+                },
                 onBack = { navController.popBackStack() }
             )
         }
+        composable(Routes.SettingsSeniorData) {
+            SeniorDataSettingsScreen(config = config, onBack = { navController.popBackStack() })
+        }
         composable(Routes.SettingsApps) {
-            AppsSettingsScreen(onBack = { navController.popBackStack() })
+            AppsSettingsScreen(config = config, onBack = { navController.popBackStack() })
         }
         composable(Routes.SettingsPermissions) {
-            PermissionsSettingsScreen(onBack = { navController.popBackStack() })
+            PermissionsSettingsScreen(config = config, onBack = { navController.popBackStack() })
         }
         composable(Routes.SeniorHome) {
             SeniorHomeScreen(
+                name = configState.callName,
                 onListen = { navController.navigate(Routes.Listening) },
                 onWrite = { navController.navigate(Routes.Assistant) },
                 onNotes = { navController.navigate(Routes.Notes) },

@@ -20,12 +20,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,6 +39,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.link.data.MODE_AUTO
+import com.example.link.data.MODE_CONFIRM
+import com.example.link.data.ServiceConfig
 import com.example.link.ui.components.AppToggleRow
 import com.example.link.ui.components.ContactCard
 import com.example.link.ui.components.InfoPanel
@@ -56,9 +62,12 @@ import com.example.link.ui.theme.LinkMuted
 import com.example.link.ui.theme.LinkSuccess
 import com.example.link.ui.theme.LinkSuccessSoft
 
+// El flujo de configuración inicial (pasos 1 a 6) y las pantallas de Configuración usan
+// los mismos contenidos y el mismo ConfigViewModel: lo que se ve viene del servidor.
+
 @Composable
-fun AccountTypeScreen(onContinue: () -> Unit) {
-    var selected by remember { mutableStateOf("familiar") }
+fun AccountTypeScreen(config: ConfigViewModel, onContinue: () -> Unit) {
+    val state by config.state.collectAsState()
     SetupScaffold(
         step = 1,
         title = "¿Para quién es esta cuenta?",
@@ -69,19 +78,23 @@ fun AccountTypeScreen(onContinue: () -> Unit) {
             title = "Para un familiar",
             description = "Configuraré LINK para acompañar a un ser querido.",
             icon = LinkIconType.Person,
-            selected = selected == "familiar",
-            onClick = { selected = "familiar" }
+            selected = !state.forSelf,
+            onClick = { config.setForSelf(false) }
         )
         Spacer(Modifier.height(12.dp))
         ChoiceCard(
             title = "Para mí",
             description = "Usaré LINK en este teléfono.",
             icon = LinkIconType.Logo,
-            selected = selected == "propia",
-            onClick = { selected = "propia" }
+            selected = state.forSelf,
+            onClick = { config.setForSelf(true) }
         )
         Spacer(Modifier.height(22.dp))
-        InfoPanel("Pensado para acompañar", "El cuidador prepara el asistente; Don Carlos lo usa cada día con una interfaz sencilla.")
+        InfoPanel(
+            "Pensado para acompañar",
+            if (state.forSelf) "Tú preparas el asistente y lo usas cada día con una interfaz sencilla."
+            else "El cuidador prepara el asistente; tu familiar lo usa cada día con una interfaz sencilla."
+        )
     }
 }
 
@@ -120,27 +133,48 @@ private fun ChoiceCard(
 }
 
 @Composable
-fun SeniorDataScreen(onBack: () -> Unit, onContinue: () -> Unit) {
-    var name by remember { mutableStateOf("Carlos Hernández") }
-    var preferredName by remember { mutableStateOf("Don Carlos") }
+fun SeniorDataScreen(config: ConfigViewModel, onBack: () -> Unit, onContinue: () -> Unit) {
+    val state by config.state.collectAsState()
     SetupScaffold(
         step = 2,
-        title = "Datos del adulto mayor",
-        subtitle = "Estos datos ayudan a que LINK se dirija a él de forma cercana.",
+        title = if (state.forSelf) "Tus datos" else "Datos del adulto mayor",
+        subtitle = if (state.forSelf) "Estos datos ayudan a que LINK se dirija a ti de forma cercana."
+        else "Estos datos ayudan a que LINK se dirija a él de forma cercana.",
         continueText = "Guardar y continuar",
+        continueEnabled = !state.dataHasErrors,
         onContinue = onContinue,
         onBack = onBack
     ) {
-        FormField("Nombre completo", name) { name = it }
-        Spacer(Modifier.height(14.dp))
-        FormField("¿Cómo quieres que lo llame el asistente?", preferredName) { preferredName = it }
+        SeniorDataFields(config)
         Spacer(Modifier.height(22.dp))
         InfoPanel("Un trato a su manera", "Podrás editar estos datos cuando quieras.")
     }
 }
 
+// Campos reales con la misma validación que el servidor; el error sale debajo del campo
 @Composable
-private fun FormField(label: String, value: String, onValueChange: (String) -> Unit) {
+fun ColumnScope.SeniorDataFields(config: ConfigViewModel) {
+    val state by config.state.collectAsState()
+    // No se regaña con el campo vacío antes de que la persona escriba (aunque "Continuar" ya esté deshabilitado)
+    var touched by remember { mutableStateOf(false) }
+    FormField(
+        label = if (state.forSelf) "Tu nombre completo" else "Nombre completo",
+        value = state.seniorName,
+        error = if (touched || state.serverErrors.containsKey("senior_name")) state.seniorNameError else null,
+        onValueChange = { touched = true; config.setSeniorName(it) }
+    )
+    Spacer(Modifier.height(14.dp))
+    FormField(
+        label = if (state.forSelf) "¿Cómo quieres que te llame el asistente?" else "¿Cómo quieres que lo llame el asistente?",
+        value = state.preferredName,
+        error = state.preferredNameError,
+        hint = "Si lo dejas vacío, usaré el nombre completo.",
+        onValueChange = { config.setPreferredName(it) }
+    )
+}
+
+@Composable
+private fun FormField(label: String, value: String, error: String?, hint: String? = null, onValueChange: (String) -> Unit) {
     Column {
         Text(label, color = LinkInk, style = MaterialTheme.typography.labelMedium)
         Spacer(Modifier.height(6.dp))
@@ -149,18 +183,25 @@ private fun FormField(label: String, value: String, onValueChange: (String) -> U
             onValueChange = onValueChange,
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
+            isError = error != null,
+            supportingText = {
+                val text = error ?: hint
+                if (text != null) Text(text)
+            },
             shape = RoundedCornerShape(15.dp)
         )
     }
 }
 
 @Composable
-fun ContactsScreen(importViewModel: ContactsImportViewModel, onBack: () -> Unit, onContinue: () -> Unit) {
+fun ContactsScreen(config: ConfigViewModel, importViewModel: ContactsImportViewModel, onBack: () -> Unit, onContinue: () -> Unit) {
+    val state by config.state.collectAsState()
     var extraContact by remember { mutableStateOf(false) }
     SetupScaffold(
         step = 3,
         title = "Contactos importantes",
-        subtitle = "LINK podrá ayudar a Don Carlos a llamar o escribir a estas personas.",
+        subtitle = if (state.forSelf) "LINK podrá ayudarte a llamar o escribir a estas personas."
+        else "LINK podrá ayudar a ${state.callName.ifBlank { "tu familiar" }} a llamar o escribir a estas personas.",
         onContinue = onContinue,
         onBack = onBack
     ) {
@@ -190,37 +231,54 @@ private fun ColumnScope.ContactsContent(extraContact: Boolean, onAdd: () -> Unit
 }
 
 @Composable
-fun AppsScreen(onBack: () -> Unit, onContinue: () -> Unit) {
+fun AppsScreen(config: ConfigViewModel, onBack: () -> Unit, onContinue: () -> Unit) {
+    val state by config.state.collectAsState()
     SetupScaffold(
         step = 4,
         title = "Aplicaciones",
-        subtitle = "Elige qué herramientas podrá usar LINK para ayudar a Don Carlos.",
+        subtitle = if (state.forSelf) "Elige qué herramientas podrá usar LINK para ayudarte."
+        else "Elige qué herramientas podrá usar LINK para ayudar a ${state.callName.ifBlank { "tu familiar" }}.",
         onContinue = onContinue,
         onBack = onBack
     ) {
-        AppsContent()
+        AppsContent(config)
         Spacer(Modifier.height(22.dp))
         InfoPanel("Solo lo necesario", "Las opciones activas se pueden cambiar en cualquier momento.")
     }
 }
 
+private fun iconFor(serviceId: String) = when (serviceId) {
+    "mensajes" -> LinkIconType.Message
+    "llamadas" -> LinkIconType.Phone
+    "calendario" -> LinkIconType.Calendar
+    "mapas", "transporte" -> LinkIconType.Location
+    "contactos" -> LinkIconType.Person
+    else -> LinkIconType.Apps
+}
+
+// La lista sale del catálogo del servidor (GET /app/config): la app no la tiene escrita
 @Composable
-private fun ColumnScope.AppsContent() {
-    var whatsapp by remember { mutableStateOf(true) }
-    var calls by remember { mutableStateOf(true) }
-    var calendar by remember { mutableStateOf(true) }
-    var location by remember { mutableStateOf(false) }
-    AppToggleRow(LinkIconType.Message, "WhatsApp", "Mensajes a sus contactos", whatsapp) { whatsapp = it }
-    Spacer(Modifier.height(10.dp))
-    AppToggleRow(LinkIconType.Phone, "Llamadas", "Llamar con una frase", calls) { calls = it }
-    Spacer(Modifier.height(10.dp))
-    AppToggleRow(LinkIconType.Calendar, "Calendario", "Consultar citas y recordatorios", calendar) { calendar = it }
-    Spacer(Modifier.height(10.dp))
-    AppToggleRow(LinkIconType.Location, "Ubicación", "Compartir solo con permiso", location) { location = it }
+fun ColumnScope.AppsContent(config: ConfigViewModel) {
+    val state by config.state.collectAsState()
+    state.serverErrors.entries.firstOrNull { it.key.startsWith("services") }?.let {
+        ErrorText(it.value)
+        Spacer(Modifier.height(10.dp))
+    }
+    state.services.forEachIndexed { index, service ->
+        if (index > 0) Spacer(Modifier.height(10.dp))
+        AppToggleRow(iconFor(service.id), service.nombre, service.descripcion, service.enabled) {
+            config.setEnabled(service.id, it)
+        }
+    }
 }
 
 @Composable
-fun PermissionsScreen(onBack: () -> Unit, onContinue: () -> Unit) {
+private fun ErrorText(text: String) {
+    Text(text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+}
+
+@Composable
+fun PermissionsScreen(config: ConfigViewModel, onBack: () -> Unit, onContinue: () -> Unit) {
     SetupScaffold(
         step = 5,
         title = "Permisos del asistente",
@@ -228,45 +286,88 @@ fun PermissionsScreen(onBack: () -> Unit, onContinue: () -> Unit) {
         onContinue = onContinue,
         onBack = onBack
     ) {
-        PermissionsContent()
+        PermissionsContent(config)
         Spacer(Modifier.height(22.dp))
         InfoPanel("Control y privacidad", "Estas reglas se pueden revisar después desde Configuración.")
     }
 }
 
+// Por cada servicio activado: "Automático" o "Pedir confirmación". Los de riesgo alto no se pueden aflojar.
 @Composable
-private fun ColumnScope.PermissionsContent() {
-    PermissionCard(LinkIconType.Check, "Acciones seguras", "Automáticas", LinkSuccess, LinkSuccessSoft)
-    Spacer(Modifier.height(10.dp))
-    PermissionCard(LinkIconType.Message, "Mensajes y llamadas", "Pedir confirmación", LinkBlue, LinkBlueSoft)
-    Spacer(Modifier.height(10.dp))
-    PermissionCard(LinkIconType.Lock, "Acciones sensibles", "Bloqueadas", MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.errorContainer)
+fun ColumnScope.PermissionsContent(config: ConfigViewModel) {
+    val state by config.state.collectAsState()
+    val enabled = state.services.filter { it.enabled }
+    if (enabled.isEmpty()) {
+        Text(
+            "No hay aplicaciones activadas. Actívalas en Aplicaciones.",
+            color = LinkMuted,
+            style = MaterialTheme.typography.bodyMedium
+        )
+    }
+    enabled.forEachIndexed { index, service ->
+        if (index > 0) Spacer(Modifier.height(10.dp))
+        ServiceModeCard(service, onMode = { config.setMode(service.id, it) })
+    }
 }
 
 @Composable
-private fun PermissionCard(
-    icon: LinkIconType,
-    title: String,
-    status: String,
-    color: Color,
-    tint: Color
-) {
+private fun ServiceModeCard(service: ServiceConfig, onMode: (String) -> Unit) {
     LinkCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).background(tint, CircleShape), contentAlignment = Alignment.Center) {
-                LinkIcon(icon, title, Modifier.size(23.dp), color)
+            Box(Modifier.size(44.dp).background(LinkBlueSoft, CircleShape), contentAlignment = Alignment.Center) {
+                LinkIcon(if (service.modeLocked) LinkIconType.Lock else iconFor(service.id), service.nombre, Modifier.size(23.dp))
             }
             Spacer(Modifier.size(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(status, color = color, style = MaterialTheme.typography.labelMedium)
+                Text(service.nombre, style = MaterialTheme.typography.titleMedium)
+                if (service.modeLocked) {
+                    Text("Siempre pide confirmación", color = LinkBlue, style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        if (service.modeLocked) {
+            // Piso del sistema: el cuidador puede endurecer las reglas, nunca aflojarlas
+            Text(
+                "Siempre pide confirmación${if (service.motivo.isNotBlank()) " " + service.motivo else ""}.",
+                color = LinkMuted,
+                style = MaterialTheme.typography.bodyMedium
+            )
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ModeChip("Automático", service.mode == MODE_AUTO, Modifier.weight(1f)) { onMode(MODE_AUTO) }
+                ModeChip("Pedir confirmación", service.mode == MODE_CONFIRM, Modifier.weight(1f)) { onMode(MODE_CONFIRM) }
             }
         }
     }
 }
 
 @Composable
-fun CompleteScreen(onFinish: () -> Unit, onBack: () -> Unit) {
+private fun ModeChip(text: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Surface(
+        modifier = modifier.clickable(role = Role.RadioButton, onClick = onClick),
+        color = if (selected) LinkBlueSoft else Color.White,
+        shape = RoundedCornerShape(12.dp),
+        border = androidx.compose.foundation.BorderStroke(if (selected) 2.dp else 1.dp, if (selected) LinkBlue else LinkBorder)
+    ) {
+        Box(Modifier.padding(vertical = 12.dp, horizontal = 8.dp), contentAlignment = Alignment.Center) {
+            Text(
+                text,
+                color = if (selected) LinkBlue else LinkInk,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                style = MaterialTheme.typography.labelMedium
+            )
+        }
+    }
+}
+
+@Composable
+fun CompleteScreen(config: ConfigViewModel, onFinish: () -> Unit, onBack: () -> Unit) {
+    val state by config.state.collectAsState()
+    val enabled = state.services.filter { it.enabled }
+    val disabled = state.services.filter { !it.enabled }
+    val confirming = enabled.filter { it.modeLocked || it.mode == MODE_CONFIRM }
+    val error = state.saveError
     Column(
         Modifier.fillMaxSize().background(LinkBackground).statusBarsPadding().navigationBarsPadding()
             .padding(horizontal = 22.dp, vertical = 14.dp)
@@ -289,19 +390,50 @@ fun CompleteScreen(onFinish: () -> Unit, onBack: () -> Unit) {
                     Spacer(Modifier.height(18.dp))
                     Text("¡Todo listo!", style = MaterialTheme.typography.headlineMedium)
                     Spacer(Modifier.height(7.dp))
-                    Text("Don Carlos ya puede usar el asistente.", color = LinkMuted, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        if (state.forSelf) "Ya puedes usar el asistente."
+                        else "${state.callName.ifBlank { "Tu familiar" }} ya puede usar el asistente.",
+                        color = LinkMuted,
+                        style = MaterialTheme.typography.bodyLarge
+                    )
                     Spacer(Modifier.height(22.dp))
-                    SummaryLine("4 contactos")
-                    SummaryLine("WhatsApp y llamadas")
-                    SummaryLine("Calendario preparado")
+                    Column(Modifier.fillMaxWidth()) {
+                        SummaryLine(
+                            state.seniorName.trim().ifBlank { "Sin nombre" } +
+                                if (state.preferredName.isNotBlank()) " (le dirás «${state.preferredName.trim()}»)" else ""
+                        )
+                        SummaryLine(
+                            if (state.contactsImported > 0) "${state.contactsImported} contactos importados"
+                            else "Contactos: aún no importaste ninguno"
+                        )
+                        SummaryLine(
+                            if (enabled.isEmpty()) "Ningún servicio habilitado"
+                            else "Servicios habilitados: " + enabled.joinToString(", ") { it.nombre }
+                        )
+                        if (confirming.isNotEmpty()) {
+                            SummaryLine("Piden confirmación: " + confirming.joinToString(", ") { it.nombre })
+                        }
+                        if (disabled.isNotEmpty()) {
+                            SummaryLine("Desactivados: " + disabled.joinToString(", ") { it.nombre })
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(16.dp))
+            if (error != null) {
+                ErrorText(error)
+                Spacer(Modifier.height(10.dp))
+            }
             Text("Puedes ajustar todo después desde el panel del cuidador.", color = LinkMuted, style = MaterialTheme.typography.bodyMedium)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SecondaryButton("Atrás", onBack, Modifier.weight(.38f))
-            PrimaryButton("Finalizar", onFinish, Modifier.weight(.62f))
+            PrimaryButton(
+                if (state.saving) "Guardando…" else if (error != null) "Reintentar" else "Finalizar",
+                onFinish,
+                Modifier.weight(.62f),
+                enabled = !state.saving
+            )
         }
     }
 }
@@ -313,28 +445,71 @@ private fun SummaryLine(text: String) {
             LinkIcon(LinkIconType.Check, "Listo", Modifier.size(13.dp), LinkSuccess, 2.dp)
         }
         Spacer(Modifier.size(10.dp))
-        Text(text, fontWeight = FontWeight.SemiBold)
+        Text(text, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
     }
 }
 
 @Composable
-fun ContactsSettingsScreen(importViewModel: ContactsImportViewModel, onBack: () -> Unit) {
+fun ContactsSettingsScreen(config: ConfigViewModel, importViewModel: ContactsImportViewModel, onBack: () -> Unit) {
+    val state by config.state.collectAsState()
     var extraContact by remember { mutableStateOf(false) }
-    SettingsDetailScaffold("Contactos importantes", "Personas con quienes Don Carlos puede comunicarse.", onBack) {
+    SettingsDetailScaffold(
+        "Contactos importantes",
+        "Personas con quienes ${state.callName.ifBlank { "tu familiar" }} puede comunicarse.",
+        onBack
+    ) {
         ContactsContent(extraContact, onAdd = { extraContact = true })
         Spacer(Modifier.height(22.dp))
         ContactsImportSection(importViewModel)
     }
 }
 
+// Las pantallas de Configuración muestran los mismos contenidos del flujo inicial,
+// con los valores actuales del servidor, y guardan con PUT /app/config.
 @Composable
-fun AppsSettingsScreen(onBack: () -> Unit) {
-    SettingsDetailScaffold("Aplicaciones", "Herramientas disponibles para el uso diario.", onBack) { AppsContent() }
+fun SeniorDataSettingsScreen(config: ConfigViewModel, onBack: () -> Unit) {
+    SavingSettingsScaffold(
+        config, "Datos del adulto mayor", "Cómo se llama y cómo quiere que lo llame el asistente.", onBack, requireValid = true
+    ) { SeniorDataFields(config) }
 }
 
 @Composable
-fun PermissionsSettingsScreen(onBack: () -> Unit) {
-    SettingsDetailScaffold("Permisos", "Reglas de confirmación y seguridad.", onBack) { PermissionsContent() }
+fun AppsSettingsScreen(config: ConfigViewModel, onBack: () -> Unit) {
+    SavingSettingsScaffold(config, "Aplicaciones", "Herramientas disponibles para el uso diario.", onBack) { AppsContent(config) }
+}
+
+@Composable
+fun PermissionsSettingsScreen(config: ConfigViewModel, onBack: () -> Unit) {
+    SavingSettingsScaffold(config, "Permisos", "Reglas de confirmación y seguridad.", onBack) { PermissionsContent(config) }
+}
+
+@Composable
+private fun SavingSettingsScaffold(
+    config: ConfigViewModel,
+    title: String,
+    subtitle: String,
+    onBack: () -> Unit,
+    requireValid: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val state by config.state.collectAsState()
+    // Al abrir se cargan los valores actuales del servidor
+    LaunchedEffect(Unit) { config.load() }
+    SettingsDetailScaffold(
+        title, subtitle, onBack,
+        saveEnabled = state.phase == ConfigPhase.Ready && !state.saving && !(requireValid && state.dataHasErrors),
+        saveText = if (state.saving) "Guardando…" else "Guardar cambios",
+        message = state.loadError ?: state.saveError,
+        notes = state.avisos,
+        // Si el servidor ajustó algo (avisos), se muestra antes de salir
+        onSave = { config.save(completeSetup = false, onSaved = { if (config.state.value.avisos.isEmpty()) onBack() }) },
+    ) {
+        when (state.phase) {
+            ConfigPhase.Loading -> CircularProgressIndicator(color = LinkBlue)
+            ConfigPhase.LoadFailed -> SecondaryButton("Reintentar", { config.load() })
+            ConfigPhase.Ready -> content()
+        }
+    }
 }
 
 @Composable
@@ -342,6 +517,11 @@ private fun SettingsDetailScaffold(
     title: String,
     subtitle: String,
     onBack: () -> Unit,
+    saveEnabled: Boolean = true,
+    saveText: String = "Guardar cambios",
+    message: String? = null,
+    notes: List<String> = emptyList(),
+    onSave: () -> Unit = onBack,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(
@@ -355,6 +535,19 @@ private fun SettingsDetailScaffold(
         Spacer(Modifier.height(18.dp))
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), content = content)
         Spacer(Modifier.height(14.dp))
-        PrimaryButton("Guardar cambios", onBack)
+        if (message != null) {
+            ErrorText(message)
+            Spacer(Modifier.height(8.dp))
+        }
+        // Avisos del servidor (por ejemplo, un servicio que no puede quedar en automático)
+        notes.forEach {
+            Text(it, color = LinkMuted, style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(4.dp))
+        }
+        PrimaryButton(
+            if (notes.isNotEmpty()) "Entendido" else saveText,
+            if (notes.isNotEmpty()) onBack else onSave,
+            enabled = saveEnabled
+        )
     }
 }

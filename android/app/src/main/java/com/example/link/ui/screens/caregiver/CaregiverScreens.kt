@@ -57,6 +57,7 @@ import com.example.link.ui.theme.LinkSuccessSoft
 
 @Composable
 fun DashboardScreen(
+    seniorName: String,
     onSettings: () -> Unit,
     onPause: () -> Unit,
     onSeniorMode: () -> Unit
@@ -70,7 +71,7 @@ fun DashboardScreen(
         Text("PANEL DEL CUIDADOR", color = LinkBlue, style = MaterialTheme.typography.labelMedium)
         Spacer(Modifier.height(7.dp))
         Text("Todo está en calma", style = MaterialTheme.typography.headlineMedium)
-        Text("Resumen de la actividad de Don Carlos", color = LinkMuted, style = MaterialTheme.typography.bodyMedium)
+        Text("Resumen de la actividad de $seniorName", color = LinkMuted, style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(20.dp))
 
         LinkCard {
@@ -80,12 +81,12 @@ fun DashboardScreen(
                 }
                 Spacer(Modifier.size(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Don Carlos", style = MaterialTheme.typography.titleLarge)
+                    Text(seniorName, style = MaterialTheme.typography.titleLarge)
                     Text("Asistente activo", color = LinkSuccess, style = MaterialTheme.typography.labelLarge)
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Text("LINK está listo para ayudar cuando Don Carlos lo necesite.", color = LinkMuted, style = MaterialTheme.typography.bodyMedium)
+            Text("LINK está listo para ayudar cuando $seniorName lo necesite.", color = LinkMuted, style = MaterialTheme.typography.bodyMedium)
         }
         Spacer(Modifier.height(14.dp))
 
@@ -142,9 +143,11 @@ private fun MetricCard(
 
 @Composable
 fun SettingsScreen(
+    seniorName: String,
     onDashboard: () -> Unit,
     onPause: () -> Unit,
     onContacts: () -> Unit,
+    onSeniorData: () -> Unit,
     onApps: () -> Unit,
     onPermissions: () -> Unit,
     onSeniorMode: () -> Unit,
@@ -161,11 +164,13 @@ fun SettingsScreen(
         Text("PANEL DEL CUIDADOR", color = LinkBlue, style = MaterialTheme.typography.labelMedium)
         Spacer(Modifier.height(7.dp))
         Text("Configuración", style = MaterialTheme.typography.headlineMedium)
-        Text("Ajustes para acompañar a Don Carlos", color = LinkMuted, style = MaterialTheme.typography.bodyMedium)
+        Text("Ajustes para acompañar a $seniorName", color = LinkMuted, style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(24.dp))
         Text("USO DIARIO", color = LinkMuted, style = MaterialTheme.typography.labelMedium)
         Spacer(Modifier.height(10.dp))
         SettingRow(LinkIconType.Person, "Contactos importantes", "Personas de confianza", onContacts)
+        Spacer(Modifier.height(10.dp))
+        SettingRow(LinkIconType.Person, "Datos del adulto mayor", "Nombre y cómo llamarlo", onSeniorData)
         Spacer(Modifier.height(10.dp))
         SettingRow(LinkIconType.Apps, "Aplicaciones", "Herramientas disponibles", onApps)
         Spacer(Modifier.height(10.dp))
@@ -182,7 +187,7 @@ fun SettingsScreen(
         LinkCard {
             Text("Modo adulto mayor", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
-            Text("Vista sencilla que Don Carlos usará a diario.", color = LinkMuted, style = MaterialTheme.typography.bodyMedium)
+            Text("Vista sencilla que $seniorName usará a diario.", color = LinkMuted, style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(14.dp))
             PrimaryButton("Abrir modo adulto mayor", onSeniorMode)
         }
@@ -193,6 +198,7 @@ fun SettingsScreen(
 
 @Composable
 fun PauseAssistantScreen(
+    seniorName: String,
     onDashboard: () -> Unit,
     onSettings: () -> Unit
 ) {
@@ -223,8 +229,8 @@ fun PauseAssistantScreen(
                 Text(if (paused) "LINK está en pausa" else "LINK está activo", style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    if (paused) "Don Carlos no podrá usarlo hasta que lo reactives."
-                    else "Mientras esté pausado, Don Carlos no podrá usarlo.",
+                    if (paused) "$seniorName no podrá usarlo hasta que lo reactives."
+                    else "Mientras esté pausado, $seniorName no podrá usarlo.",
                     color = LinkMuted,
                     style = MaterialTheme.typography.bodyLarge
                 )

@@ -35,6 +35,8 @@ private enum class ImportMode { ALL, CHOOSE }
 class ContactsImportViewModel(
     private val reader: PhoneContactsReader,
     private val repository: GuardianRepository,
+    // Avisa cuántos contactos se importaron (el resumen final de la configuración los cuenta)
+    private val onImported: (Int) -> Unit = {},
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ContactsImportUiState())
@@ -156,6 +158,7 @@ class ContactsImportViewModel(
             skipped += reply.skipped
             _state.update { it.copy(sent = it.sent + batch.size) }
         }
+        onImported(imported)
         _state.update {
             it.copy(
                 step = ImportStep.Idle,

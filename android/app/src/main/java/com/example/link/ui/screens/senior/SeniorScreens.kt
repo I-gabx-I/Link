@@ -78,6 +78,7 @@ import com.example.link.ui.theme.LinkWave
 
 @Composable
 fun SeniorHomeScreen(
+    name: String, // preferred_name del servidor; vacío si todavía no se pudo cargar
     onListen: () -> Unit,
     onWrite: () -> Unit,
     onNotes: () -> Unit,
@@ -97,8 +98,10 @@ fun SeniorHomeScreen(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
         ) {
             Spacer(Modifier.height(30.dp))
-            Text("Buenos días,", color = LinkInk, fontSize = 30.sp, fontWeight = FontWeight.Bold, lineHeight = 35.sp)
-            Text("Don Carlos", color = LinkInk, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 42.sp)
+            Text(if (name.isBlank()) "Buenos días" else "Buenos días,", color = LinkInk, fontSize = 30.sp, fontWeight = FontWeight.Bold, lineHeight = 35.sp)
+            if (name.isNotBlank()) {
+                Text(name, color = LinkInk, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 42.sp)
+            }
             Spacer(Modifier.height(10.dp))
             Text("¿En qué puedo ayudarte?", color = LinkMuted, fontSize = 20.sp, lineHeight = 27.sp)
             Spacer(Modifier.height(34.dp))

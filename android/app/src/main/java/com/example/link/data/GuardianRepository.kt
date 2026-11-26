@@ -12,6 +12,8 @@ import io.ktor.client.request.forms.submitFormWithBinaryData
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
+import io.ktor.client.request.put
+import io.ktor.client.request.parameter
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
@@ -30,6 +32,7 @@ class GuardianRepository(private val store: ConnectionStore) {
             json(Json {
                 ignoreUnknownKeys = true
                 coerceInputValues = true
+                encodeDefaults = true
             })
         }
         install(HttpTimeout) {
@@ -86,6 +89,42 @@ class GuardianRepository(private val store: ConnectionStore) {
                 // Leer un PDF y consultar al LLM tarda más que un mensaje normal
                 timeout { requestTimeoutMillis = 100_000 }
             }
+        }
+
+    // Configuración del cuidador. El servidor es quien valida; la app solo muestra sus mensajes.
+    suspend fun getConfig(): ConfigResult =
+        callConfig {
+            client.get("${store.baseUrl.trimEnd('/')}/app/config") {
+                header("X-App-Secret", store.appSecret)
+                parameter("install_id", store.installId)
+            }
+        }
+
+    suspend fun saveConfig(profile: ProfileConfig, services: List<ServiceUpdate>): ConfigResult =
+        callConfig {
+            client.put("${store.baseUrl.trimEnd('/')}/app/config") {
+                header("X-App-Secret", store.appSecret)
+                contentType(ContentType.Application.Json)
+                setBody(ConfigUpdateRequest(store.installId, profile, services))
+            }
+        }
+
+    private suspend fun callConfig(request: suspend () -> HttpResponse): ConfigResult =
+        try {
+            ConfigResult.Success(request().body())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ClientRequestException) {
+            when (e.response.status.value) {
+                401 -> ConfigResult.Failure("La clave de conexión no es válida.")
+                422 -> {
+                    val body = runCatching { e.response.body<ValidationBody>() }.getOrDefault(ValidationBody())
+                    ConfigResult.Invalid(body.reply.ifBlank { "Revisa los datos marcados." }, body.errors)
+                }
+                else -> ConfigResult.Failure("El servidor rechazó la solicitud (${e.response.status.value}).")
+            }
+        } catch (e: Exception) {
+            ConfigResult.Failure("No pude conectar con el asistente. Revisa la conexión; lo que escribiste no se perdió.")
         }
 
     // Unifica cómo se traducen los errores de red a una respuesta que la pantalla pueda mostrar.

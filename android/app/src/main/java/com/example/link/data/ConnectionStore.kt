@@ -15,12 +15,18 @@ class ConnectionStore(context: Context) {
         get() = prefs.getString(KEY_BASE_URL, null) ?: DEFAULT_BASE_URL
         set(value) = prefs.edit().putString(KEY_BASE_URL, value.trim()).apply()
 
+    // Copia local de "setup_completed" del servidor: permite abrir el panel sin conexión
+    var setupCompleted: Boolean
+        get() = prefs.getBoolean(KEY_SETUP_COMPLETED, false)
+        set(value) = prefs.edit().putBoolean(KEY_SETUP_COMPLETED, value).apply()
+
     // TEMPORAL (P2): se elimina cuando el Gateway verifique tokens de Firebase.
     val appSecret: String
         get() = BuildConfig.APP_SECRET
 
     companion object {
         private const val KEY_INSTALL_ID = "install_id"
+        private const val KEY_SETUP_COMPLETED = "setup_completed"
         private const val KEY_BASE_URL = "base_url"
         const val DEFAULT_BASE_URL = "http://127.0.0.1:8000"
     }

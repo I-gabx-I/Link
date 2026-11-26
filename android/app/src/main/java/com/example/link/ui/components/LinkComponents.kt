@@ -267,6 +267,7 @@ fun SetupScaffold(
     title: String,
     subtitle: String,
     continueText: String = "Continuar",
+    continueEnabled: Boolean = true,
     onContinue: () -> Unit,
     onBack: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
@@ -291,11 +292,11 @@ fun SetupScaffold(
         )
         Spacer(Modifier.height(14.dp))
         if (onBack == null) {
-            PrimaryButton(continueText, onContinue)
+            PrimaryButton(continueText, onContinue, enabled = continueEnabled)
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SecondaryButton("Atrás", onBack, Modifier.weight(.38f))
-                PrimaryButton(continueText, onContinue, Modifier.weight(.62f))
+                PrimaryButton(continueText, onContinue, Modifier.weight(.62f), enabled = continueEnabled)
             }
         }
     }
