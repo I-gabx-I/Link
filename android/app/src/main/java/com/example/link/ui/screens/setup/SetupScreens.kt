@@ -71,12 +71,12 @@ fun AccountTypeScreen(config: ConfigViewModel, onContinue: () -> Unit) {
     SetupScaffold(
         step = 1,
         title = "¿Para quién es esta cuenta?",
-        subtitle = "Elige cómo quieres configurar LINK.",
+        subtitle = "Elige cómo quieres configurar Guardian.",
         onContinue = onContinue
     ) {
         ChoiceCard(
             title = "Para un familiar",
-            description = "Configuraré LINK para acompañar a un ser querido.",
+            description = "Configuraré Guardian para acompañar a un ser querido.",
             icon = LinkIconType.Person,
             selected = !state.forSelf,
             onClick = { config.setForSelf(false) }
@@ -84,7 +84,7 @@ fun AccountTypeScreen(config: ConfigViewModel, onContinue: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         ChoiceCard(
             title = "Para mí",
-            description = "Usaré LINK en este teléfono.",
+            description = "Usaré Guardian en este teléfono.",
             icon = LinkIconType.Logo,
             selected = state.forSelf,
             onClick = { config.setForSelf(true) }
@@ -138,8 +138,8 @@ fun SeniorDataScreen(config: ConfigViewModel, onBack: () -> Unit, onContinue: ()
     SetupScaffold(
         step = 2,
         title = if (state.forSelf) "Tus datos" else "Datos del adulto mayor",
-        subtitle = if (state.forSelf) "Estos datos ayudan a que LINK se dirija a ti de forma cercana."
-        else "Estos datos ayudan a que LINK se dirija a él de forma cercana.",
+        subtitle = if (state.forSelf) "Estos datos ayudan a que Guardian se dirija a ti de forma cercana."
+        else "Estos datos ayudan a que Guardian se dirija a él de forma cercana.",
         continueText = "Guardar y continuar",
         continueEnabled = !state.dataHasErrors,
         onContinue = onContinue,
@@ -200,8 +200,8 @@ fun ContactsScreen(config: ConfigViewModel, importViewModel: ContactsImportViewM
     SetupScaffold(
         step = 3,
         title = "Contactos importantes",
-        subtitle = if (state.forSelf) "LINK podrá ayudarte a llamar o escribir a estas personas."
-        else "LINK podrá ayudar a ${state.callName.ifBlank { "tu familiar" }} a llamar o escribir a estas personas.",
+        subtitle = if (state.forSelf) "Guardian podrá ayudarte a llamar o escribir a estas personas."
+        else "Guardian podrá ayudar a ${state.callName.ifBlank { "tu familiar" }} a llamar o escribir a estas personas.",
         onContinue = onContinue,
         onBack = onBack
     ) {
@@ -236,8 +236,8 @@ fun AppsScreen(config: ConfigViewModel, onBack: () -> Unit, onContinue: () -> Un
     SetupScaffold(
         step = 4,
         title = "Aplicaciones",
-        subtitle = if (state.forSelf) "Elige qué herramientas podrá usar LINK para ayudarte."
-        else "Elige qué herramientas podrá usar LINK para ayudar a ${state.callName.ifBlank { "tu familiar" }}.",
+        subtitle = if (state.forSelf) "Elige qué herramientas podrá usar Guardian para ayudarte."
+        else "Elige qué herramientas podrá usar Guardian para ayudar a ${state.callName.ifBlank { "tu familiar" }}.",
         onContinue = onContinue,
         onBack = onBack
     ) {
@@ -282,7 +282,7 @@ fun PermissionsScreen(config: ConfigViewModel, onBack: () -> Unit, onContinue: (
     SetupScaffold(
         step = 5,
         title = "Permisos del asistente",
-        subtitle = "Reglas simples para que LINK ayude con claridad y siempre bajo control.",
+        subtitle = "Reglas simples para que Guardian ayude con claridad y siempre bajo control.",
         onContinue = onContinue,
         onBack = onBack
     ) {

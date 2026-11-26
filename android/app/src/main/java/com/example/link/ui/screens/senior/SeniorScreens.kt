@@ -145,7 +145,7 @@ private fun LargeMicrophoneButton(onClick: () -> Unit) {
                 shadowElevation = 7.dp
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    LinkIcon(LinkIconType.Microphone, "Hablar con LINK", Modifier.size(62.dp), Color.White, 4.dp)
+                    LinkIcon(LinkIconType.Microphone, "Hablar con Guardian", Modifier.size(62.dp), Color.White, 4.dp)
                 }
             }
         }
@@ -405,7 +405,7 @@ fun ConfirmationScreen(
                 Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
                     LinkIcon(LinkIconType.Lock, "Protección", Modifier.size(24.dp))
                     Spacer(Modifier.width(10.dp))
-                    Text("LINK siempre te pedirá permiso antes de llamar o enviar mensajes.", color = LinkMuted, style = MaterialTheme.typography.bodyMedium)
+                    Text("Guardian siempre te pedirá permiso antes de llamar o enviar mensajes.", color = LinkMuted, style = MaterialTheme.typography.bodyMedium)
                 }
             }
             Spacer(Modifier.height(24.dp))

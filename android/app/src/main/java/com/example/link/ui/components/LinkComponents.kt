@@ -180,10 +180,10 @@ fun LinkLogo(modifier: Modifier = Modifier, roleLabel: String? = null) {
             modifier = Modifier.size(34.dp).background(LinkBlue, CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            LinkIcon(LinkIconType.Logo, "Logo de LINK", Modifier.size(22.dp), Color.White, 2.dp)
+            LinkIcon(LinkIconType.Logo, "Logo de Guardian", Modifier.size(22.dp), Color.White, 2.dp)
         }
         Spacer(Modifier.width(9.dp))
-        Text("LINK", color = LinkInk, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+        Text("GUARDIAN", color = LinkInk, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
         if (roleLabel != null) {
             Spacer(Modifier.weight(1f))
             Text(roleLabel, color = LinkMuted, style = MaterialTheme.typography.labelMedium)
