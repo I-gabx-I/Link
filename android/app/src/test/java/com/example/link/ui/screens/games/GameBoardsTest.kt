@@ -40,7 +40,8 @@ class GameBoardsTest {
         assertEquals(GameDestination.CATALOG, requestedGame("GUARDIAN, quiero jugar por favor"))
         assertEquals(GameDestination.WORD, requestedGame("Quiero jugar al Wordle"))
         assertEquals(GameDestination.MERGE, requestedGame("Abre el 2048"))
-        assertEquals(GameDestination.TRIVIA, requestedGame("Ponme una trivia"))
+        assertEquals(GameDestination.SUDOKU, requestedGame("Abre el sudoku"))
+        assertEquals(GameDestination.BLOCKS, requestedGame("Quiero jugar a encaja piezas"))
         assertNull(requestedGame("Busca videos de juegos en YouTube"))
         assertNull(requestedGame("Llama a alguien para jugar"))
         assertNull(requestedGame("No quiero jugar"))
@@ -54,14 +55,6 @@ class GameBoardsTest {
         )
         assertEquals(List(5) { LetterMark.EXACT }, markGuess("LLAVE", "LLAVE"))
         check(wordClues.all { it.answer.length == 5 && it.answer in knownWords })
-    }
-
-    @Test
-    fun triviaRecognizesAccentsAndCountryNamesStartingWithAnArticle() {
-        assertEquals(20, triviaRounds[0].points("Un cenzontle"))
-        assertEquals(10, triviaRounds[0].points("colibrí"))
-        assertEquals(10, triviaRounds[4].points("El Salvador"))
-        assertEquals(0, triviaRounds[0].points("un caballo"))
     }
 
     @Test

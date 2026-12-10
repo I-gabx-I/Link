@@ -1,8 +1,8 @@
 package com.example.link.ui.screens.games
 
 internal enum class GameDestination(val id: String) {
-    CATALOG("catalogo"), PAIRS("parejas"), PUZZLE("rompecabezas"), WORD("cinco-letras"),
-    TRIVIA("trivia"), MERGE("mosaicos"),
+    CATALOG("catalogo"), PUZZLE("rompecabezas"), WORD("cinco-letras"), MERGE("mosaicos"),
+    MATCH("combina"), SUDOKU("sudoku"), BLOCKS("encaja"), SOLITAIRE("solitario"),
 }
 
 private val gamePhrase = Regex("""^(?:(?:puedo|podemos|puedes|quiero|quisiera|me gustaria) )?(?:jugar|abrir|abre|abri|iniciar|inicia|muestra|muestrame|pon|ponme|vamos a jugar)(?: (.*))?$""")
@@ -15,11 +15,13 @@ internal fun requestedGame(message: String): GameDestination? {
         .removePrefix("la ").removePrefix("un ").removePrefix("una ").removePrefix("los ")) {
         "", "juego", "juegos", "minijuegos", "algo", "menu de juegos", "directamente" ->
             GameDestination.CATALOG.takeIf { phrase.isNotEmpty() }
-        "parejas", "memoria", "juego de memoria", "juego de parejas" -> GameDestination.PAIRS
         "rompecabezas", "rompecabezas deslizante", "puzzle", "juego del rompecabezas" -> GameDestination.PUZZLE
         "wordle", "cinco letras", "palabra con pista", "juego de palabras" -> GameDestination.WORD
-        "trivia", "trivia abierta", "krillion", "1 in a krillion", "one in a krillion" -> GameDestination.TRIVIA
         "2048", "juego 2048", "juego de 2048", "dos mil cuarenta y ocho", "mosaicos", "mosaicos dobles" -> GameDestination.MERGE
+        "combina colores", "combina", "candy crush", "combinar colores" -> GameDestination.MATCH
+        "sudoku", "sudocu" -> GameDestination.SUDOKU
+        "encaja piezas", "encajar piezas", "bloques", "encaja", "tetris de bloques" -> GameDestination.BLOCKS
+        "solitario", "solitario de cartas", "juego de cartas" -> GameDestination.SOLITAIRE
         else -> null
     }
 }
