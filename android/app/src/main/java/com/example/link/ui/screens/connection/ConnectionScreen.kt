@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -19,6 +20,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.link.ui.components.LinkTopBar
 import com.example.link.ui.components.PrimaryButton
@@ -46,7 +49,7 @@ fun ConnectionScreen(viewModel: ConnectionViewModel, onBack: () -> Unit, onSaved
             Spacer(Modifier.height(20.dp))
             Text("Conexión con el asistente", style = MaterialTheme.typography.headlineMedium)
             Text(
-                "Dirección del backend. Temporal hasta tener una URL fija (P6).",
+                "Pega el enlace HTTPS de la sesión. Si cambia el enlace, puedes conservar la misma clave guardada.",
                 color = LinkMuted,
                 style = MaterialTheme.typography.bodyMedium
             )
@@ -56,6 +59,20 @@ fun ConnectionScreen(viewModel: ConnectionViewModel, onBack: () -> Unit, onSaved
                 onValueChange = viewModel::onBaseUrlChange,
                 label = { Text("Dirección del backend") },
                 singleLine = true,
+                enabled = !state.checking,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = state.newSecret,
+                onValueChange = viewModel::onSecretChange,
+                label = { Text("Clave de conexión") },
+                supportingText = { Text("Déjala en blanco si ya guardaste la clave en este teléfono.") },
+                singleLine = true,
+                enabled = !state.checking,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(20.dp))

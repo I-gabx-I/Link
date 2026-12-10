@@ -21,6 +21,7 @@ import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -28,6 +29,7 @@ class GuardianRepository(private val store: ConnectionStore) {
 
     private val client = HttpClient(OkHttp) {
         expectSuccess = true
+        followRedirects = false
         install(ContentNegotiation) {
             json(Json {
                 ignoreUnknownKeys = true
@@ -42,8 +44,9 @@ class GuardianRepository(private val store: ConnectionStore) {
 
     suspend fun checkHealth(baseUrl: String): Boolean =
         try {
-            client.get("${baseUrl.trimEnd('/')}/")
-            true
+            client.get("${baseUrl.trimEnd('/')}/") {
+                timeout { requestTimeoutMillis = 15_000 }
+            }.body<GatewayStatus>().status == "gateway alive"
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -102,10 +105,10 @@ class GuardianRepository(private val store: ConnectionStore) {
         }
 
     // Configuración del cuidador. El servidor es quien valida; la app solo muestra sus mensajes.
-    suspend fun getConfig(): ConfigResult =
+    suspend fun getConfig(baseUrl: String = store.baseUrl, appSecret: String = store.appSecret): ConfigResult =
         callConfig {
-            client.get("${store.baseUrl.trimEnd('/')}/app/config") {
-                header("X-App-Secret", store.appSecret)
+            client.get("${baseUrl.trimEnd('/')}/app/config") {
+                header("X-App-Secret", appSecret)
                 parameter("install_id", store.installId)
             }
         }
@@ -154,3 +157,6 @@ class GuardianRepository(private val store: ConnectionStore) {
             AssistantReply(ReplyType.ERROR, "No pude conectar con el asistente. Revisa la conexión.", connectionError = true)
         }
 }
+
+@Serializable
+private data class GatewayStatus(val status: String)
