@@ -24,6 +24,7 @@ class DeviceActions(
     private val context: Context,
     private val documents: DocumentsStore,
     private val repository: GuardianRepository,
+    private val returnShortcut: ReturnShortcut,
 ) {
     private val finder = DocumentFinder(context)
 
@@ -121,7 +122,7 @@ class DeviceActions(
     private fun openCamera(): AssistantReply {
         val intent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return try {
-            context.startActivity(intent)
+            returnShortcut.launchExternal { context.startActivity(intent) }
             AssistantReply(ReplyType.RESULT, "Abrí la cámara.")
         } catch (e: ActivityNotFoundException) {
             AssistantReply(ReplyType.INFO, "No encontré una app de cámara en este teléfono.")

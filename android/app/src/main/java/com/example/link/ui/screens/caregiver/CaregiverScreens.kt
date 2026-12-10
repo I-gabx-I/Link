@@ -153,6 +153,7 @@ fun SettingsScreen(
     onSeniorMode: () -> Unit,
     onConnection: () -> Unit,
     onDocuments: () -> Unit,
+    onReturnShortcut: () -> Unit,
     onLogout: () -> Unit
 ) {
     CaregiverPage(
@@ -183,6 +184,8 @@ fun SettingsScreen(
         SettingRow(LinkIconType.Person, "Cerrar sesión", null, onLogout)
         Spacer(Modifier.height(24.dp))
         Text("EXPERIENCIA", color = LinkMuted, style = MaterialTheme.typography.labelMedium)
+        Spacer(Modifier.height(10.dp))
+        SettingRow(LinkIconType.Apps, "Volver a GUARDIAN", "Acceso rápido al abrir otra aplicación", onReturnShortcut)
         Spacer(Modifier.height(10.dp))
         LinkCard {
             Text("Modo adulto mayor", style = MaterialTheme.typography.titleMedium)

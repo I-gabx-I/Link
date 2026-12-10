@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">GUARDIAN</string>
+    <string name="guardian_return_title">Volver a GUARDIAN</string>
+    <string name="guardian_return_notification">Toca aquí para regresar al asistente.</string>
 </resources>

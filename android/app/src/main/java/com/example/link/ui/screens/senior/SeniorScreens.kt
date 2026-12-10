@@ -82,6 +82,7 @@ fun SeniorHomeScreen(
     onListen: () -> Unit,
     onWrite: () -> Unit,
     onNotes: () -> Unit,
+    onGames: () -> Unit,
     onCaregiverMode: () -> Unit
 ) {
     Column(
@@ -113,6 +114,8 @@ fun SeniorHomeScreen(
             }
             Spacer(Modifier.height(28.dp))
             PrimaryButton("HABLAR", onListen, Modifier.height(66.dp), leadingIcon = LinkIconType.Microphone)
+            Spacer(Modifier.height(12.dp))
+            SecondaryButton("Juegos", onGames, Modifier.height(60.dp))
             Spacer(Modifier.height(12.dp))
             SecondaryButton("Escribir una solicitud", onWrite, Modifier.height(60.dp))
             Spacer(Modifier.height(12.dp))

@@ -17,11 +17,13 @@ import com.example.link.voice.AndroidSpeechEngine
 import com.example.link.voice.AndroidTextSpeaker
 import com.example.link.ui.screens.caregiver.DashboardScreen
 import com.example.link.ui.screens.caregiver.PauseAssistantScreen
+import com.example.link.ui.screens.caregiver.ReturnShortcutScreen
 import com.example.link.ui.screens.caregiver.SettingsScreen
 import com.example.link.ui.screens.connection.ConnectionScreen
 import com.example.link.ui.screens.connection.ConnectionViewModel
 import com.example.link.ui.screens.documents.DocumentsScreen
 import com.example.link.ui.screens.documents.DocumentsViewModel
+import com.example.link.ui.screens.games.GamesScreen
 import com.example.link.ui.screens.login.LoginScreen
 import com.example.link.ui.screens.notes.NotesScreen
 import com.example.link.ui.screens.notes.NotesViewModel
@@ -63,8 +65,10 @@ private object Routes {
     // Se llega desde un error de conexión; {retry} = "config" reintenta la carga al guardar, "none" solo vuelve
     const val ConnectionCheck = "connection/check/{retry}"
     const val Documents = "caregiver/settings/documents"
+    const val ReturnShortcut = "caregiver/settings/return"
     const val Assistant = "senior/assistant"
     const val Notes = "senior/notes"
+    const val Games = "senior/games"
     const val SeniorHome = "senior/home"
     const val Listening = "senior/listening"
 }
@@ -197,6 +201,7 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
                 onSeniorMode = { navController.navigateSingle(Routes.SeniorHome) },
                 onConnection = { navController.navigate(Routes.Connection) },
                 onDocuments = { navController.navigate(Routes.Documents) },
+                onReturnShortcut = { navController.navigate(Routes.ReturnShortcut) },
                 onLogout = { logout() }
             )
         }
@@ -226,6 +231,9 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
         composable(Routes.Documents) {
             val documentsViewModel: DocumentsViewModel = viewModel { DocumentsViewModel(app.documentsStore) }
             DocumentsScreen(viewModel = documentsViewModel, onBack = { navController.popBackStack() })
+        }
+        composable(Routes.ReturnShortcut) {
+            ReturnShortcutScreen(app.returnShortcut, onBack = { navController.popBackStack() })
         }
         composable(Routes.Pause) {
             PauseAssistantScreen(
@@ -258,8 +266,12 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
                 onListen = { navController.navigate(Routes.Listening) },
                 onWrite = { navController.navigate(Routes.Assistant) },
                 onNotes = { navController.navigate(Routes.Notes) },
+                onGames = { navController.navigateSingle(Routes.Games) },
                 onCaregiverMode = { navController.returnTo(Routes.Dashboard) }
             )
+        }
+        composable(Routes.Games) {
+            GamesScreen(onHome = { navController.returnTo(Routes.SeniorHome) })
         }
         composable(Routes.Assistant) {
             val assistantViewModel: AssistantViewModel = viewModel { newAssistantViewModel(app) }
