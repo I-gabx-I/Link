@@ -44,6 +44,8 @@ class GuardianRepository(
         }
         install(HttpTimeout) {
             requestTimeoutMillis = 45_000
+            // Sin esto OkHttp corta a los 10 s aunque el asistente siga trabajando
+            socketTimeoutMillis = 45_000
         }
     }
 
@@ -104,7 +106,10 @@ class GuardianRepository(
             ) {
                 bearerAuth(token)
                 // Leer un PDF y consultar al LLM tarda más que un mensaje normal
-                timeout { requestTimeoutMillis = 100_000 }
+                timeout {
+                    requestTimeoutMillis = 100_000
+                    socketTimeoutMillis = 100_000
+                }
             }
         }
 
