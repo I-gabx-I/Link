@@ -1,17 +1,37 @@
 package com.example.link.data
 
+import android.content.Context
+import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
+import com.example.link.R
 import com.google.android.gms.tasks.Task
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException
+import com.google.firebase.auth.GoogleAuthProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-class AuthRepository(private val auth: FirebaseAuth = FirebaseAuth.getInstance()) {
+class AuthRepository(
+    context: Context,
+    private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
+) {
+    private val credentialManager = CredentialManager.create(context.applicationContext)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     val isSignedIn: Boolean
         get() = auth.currentUser != null
@@ -22,7 +42,39 @@ class AuthRepository(private val auth: FirebaseAuth = FirebaseAuth.getInstance()
     suspend fun register(email: String, password: String): String? =
         runAuth { auth.createUserWithEmailAndPassword(email.trim(), password).await() }
 
-    fun signOut() = auth.signOut()
+    // Devuelve null tambien si la persona cancela: en ese caso isSignedIn sigue en false.
+    suspend fun signInWithGoogle(activityContext: Context): String? =
+        try {
+            val option = GetGoogleIdOption.Builder()
+                .setServerClientId(activityContext.getString(R.string.default_web_client_id))
+                .setFilterByAuthorizedAccounts(false)
+                .build()
+            val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+            val credential = credentialManager.getCredential(activityContext, request).credential
+            if (credential is CustomCredential &&
+                credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+            ) {
+                val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
+                auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await()
+                null
+            } else {
+                GOOGLE_ERROR
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: GetCredentialCancellationException) {
+            null
+        } catch (e: NoCredentialException) {
+            "No hay una cuenta de Google en este teléfono. Agregá una en Ajustes o entrá con correo."
+        } catch (e: Exception) {
+            GOOGLE_ERROR
+        }
+
+    // clearCredentialState permite elegir otra cuenta de Google la próxima vez
+    fun signOut() {
+        auth.signOut()
+        scope.launch { runCatching { credentialManager.clearCredentialState(ClearCredentialStateRequest()) } }
+    }
 
     // Devuelve null si salio bien, o un mensaje de error entendible.
     private suspend fun runAuth(block: suspend () -> Unit): String? =
@@ -42,6 +94,10 @@ class AuthRepository(private val auth: FirebaseAuth = FirebaseAuth.getInstance()
         } catch (e: Exception) {
             "No pude conectar con el servicio de cuentas. Revisa tu internet."
         }
+
+    private companion object {
+        const val GOOGLE_ERROR = "No pude iniciar sesión con Google. Intentá de nuevo."
+    }
 }
 
 // Convierte un Task de Firebase en una funcion suspend.

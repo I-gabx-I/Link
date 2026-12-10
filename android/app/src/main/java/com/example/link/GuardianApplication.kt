@@ -26,7 +26,7 @@ class GuardianApplication : Application() {
         super.onCreate()
         connectionStore = ConnectionStore(this)
         repository = GuardianRepository(connectionStore)
-        authRepository = AuthRepository()
+        authRepository = AuthRepository(this)
         documentsStore = DocumentsStore(this)
         deviceActions = DeviceActions(this, documentsStore, repository)
         phoneContactsReader = PhoneContactsReader(this)
