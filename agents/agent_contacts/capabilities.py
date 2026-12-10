@@ -14,5 +14,21 @@ CAPABILITIES = {
     "contact_resolve": {
         "description": "Interna: la usa el Orchestrator para obtener el teléfono o usuario de Telegram de un contacto. Coincidencia exacta primero; si no, por nombre que contenga lo pedido (si hay varios devuelve la lista en `ambiguous`). No la elige el LLM.",
         "params": ["name"]
+    },
+    "contact_book_list": {
+        "description": "Interna: lista para la app, con búsqueda, filtro de importantes y paginación.",
+        "params": ["important", "q", "offset", "limit"]
+    },
+    "contact_book_add": {
+        "description": "Interna: agrega un contacto desde la app.",
+        "params": ["name", "phone", "relation"]
+    },
+    "contact_book_update": {
+        "description": "Interna: cambia la relación o la marca de importante.",
+        "params": ["id", "relation", "important"]
+    },
+    "contact_book_delete": {
+        "description": "Interna: elimina un contacto.",
+        "params": ["id"]
     }
 }

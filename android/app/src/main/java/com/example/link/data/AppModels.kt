@@ -59,6 +59,57 @@ data class ContactsImportRequest(
     val contacts: List<ImportedContact>,
 )
 
+// ---- Contactos (/app/contacts) ----
+
+// Respuestas que traen "type"/"reply": un servicio desactivado llega como type = "denied"
+interface ApiResponse {
+    val type: ReplyType
+    val reply: String
+}
+
+@Serializable
+data class Contact(
+    val id: String,
+    val name: String,
+    val relation: String = "",
+    val important: Boolean = false,
+    val channels: List<String> = emptyList(),
+)
+
+@Serializable
+data class ContactsPage(
+    override val type: ReplyType = ReplyType.RESULT,
+    override val reply: String = "",
+    val contacts: List<Contact> = emptyList(),
+    val total: Int = 0,
+    @SerialName("total_all") val totalAll: Int = 0,
+) : ApiResponse
+
+@Serializable
+data class ContactChange(
+    override val type: ReplyType = ReplyType.RESULT,
+    override val reply: String = "",
+) : ApiResponse
+
+@Serializable
+data class NewContactRequest(
+    @SerialName("install_id") val installId: String,
+    val name: String,
+    val phone: String,
+    val relation: String,
+)
+
+@Serializable
+data class ImportantRequest(
+    @SerialName("install_id") val installId: String,
+    val important: Boolean,
+)
+
+sealed interface ApiResult<out T> {
+    data class Success<T>(val data: T) : ApiResult<T>
+    data class Failure(val message: String, val errors: Map<String, String> = emptyMap()) : ApiResult<Nothing>
+}
+
 // ---- Configuración del cuidador (GET/PUT /app/config) ----
 
 @Serializable

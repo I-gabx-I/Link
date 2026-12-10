@@ -25,7 +25,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -43,7 +42,6 @@ import com.example.link.data.MODE_AUTO
 import com.example.link.data.MODE_CONFIRM
 import com.example.link.data.ServiceConfig
 import com.example.link.ui.components.AppToggleRow
-import com.example.link.ui.components.ContactCard
 import com.example.link.ui.components.InfoPanel
 import com.example.link.ui.components.LinkCard
 import com.example.link.ui.components.LinkIcon
@@ -53,6 +51,8 @@ import com.example.link.ui.components.LinkTopBar
 import com.example.link.ui.components.PrimaryButton
 import com.example.link.ui.components.SecondaryButton
 import com.example.link.ui.components.SetupScaffold
+import com.example.link.ui.screens.contacts.ContactsViewModel
+import com.example.link.ui.screens.contacts.ImportantContactsSection
 import com.example.link.ui.theme.LinkBackground
 import com.example.link.ui.theme.LinkBlue
 import com.example.link.ui.theme.LinkBlueSoft
@@ -205,9 +205,15 @@ private fun FormField(label: String, value: String, error: String?, hint: String
 }
 
 @Composable
-fun ContactsScreen(config: ConfigViewModel, importViewModel: ContactsImportViewModel, onBack: () -> Unit, onContinue: () -> Unit) {
+fun ContactsScreen(
+    config: ConfigViewModel,
+    contacts: ContactsViewModel,
+    importViewModel: ContactsImportViewModel,
+    onViewAll: () -> Unit,
+    onBack: () -> Unit,
+    onContinue: () -> Unit,
+) {
     val state by config.state.collectAsState()
-    var extraContact by remember { mutableStateOf(false) }
     SetupScaffold(
         step = 3,
         title = "Contactos importantes",
@@ -217,28 +223,11 @@ fun ContactsScreen(config: ConfigViewModel, importViewModel: ContactsImportViewM
         onBack = onBack,
         roleLabel = roleLabelFor(state.forSelf)
     ) {
-        ContactsContent(extraContact = extraContact, onAdd = { extraContact = true })
+        ImportantContactsSection(contacts, onViewAll)
         Spacer(Modifier.height(22.dp))
         ContactsImportSection(importViewModel)
         Spacer(Modifier.height(22.dp))
         InfoPanel("Tú decides quién aparece aquí", "Los contactos se pueden editar después.")
-    }
-}
-
-@Composable
-private fun ColumnScope.ContactsContent(extraContact: Boolean, onAdd: () -> Unit) {
-    ContactCard("María", "Hija", "WhatsApp / Llamadas", primary = true)
-    Spacer(Modifier.height(11.dp))
-    ContactCard("Dr. López", "Doctor", "Llamadas")
-    if (extraContact) {
-        Spacer(Modifier.height(11.dp))
-        ContactCard("Ana", "Vecina", "Llamadas")
-    }
-    Spacer(Modifier.height(8.dp))
-    TextButton(onClick = onAdd, enabled = !extraContact, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-        LinkIcon(LinkIconType.Plus, "Agregar", Modifier.size(20.dp))
-        Spacer(Modifier.size(8.dp))
-        Text(if (extraContact) "Contacto agregado" else "+ Agregar contacto", fontWeight = FontWeight.Bold)
     }
 }
 
@@ -474,16 +463,22 @@ private fun SummaryLine(text: String) {
 }
 
 @Composable
-fun ContactsSettingsScreen(config: ConfigViewModel, importViewModel: ContactsImportViewModel, onBack: () -> Unit) {
+fun ContactsSettingsScreen(
+    config: ConfigViewModel,
+    contacts: ContactsViewModel,
+    importViewModel: ContactsImportViewModel,
+    onViewAll: () -> Unit,
+    onBack: () -> Unit,
+) {
     val state by config.state.collectAsState()
-    var extraContact by remember { mutableStateOf(false) }
     SettingsDetailScaffold(
         "Contactos importantes",
         if (state.forSelf) "Personas con quienes puedes comunicarte."
         else "Personas con quienes ${state.callName.ifBlank { "tu familiar" }} puede comunicarse.",
-        onBack
+        onBack,
+        saveText = "Listo"
     ) {
-        ContactsContent(extraContact, onAdd = { extraContact = true })
+        ImportantContactsSection(contacts, onViewAll)
         Spacer(Modifier.height(22.dp))
         ContactsImportSection(importViewModel)
     }

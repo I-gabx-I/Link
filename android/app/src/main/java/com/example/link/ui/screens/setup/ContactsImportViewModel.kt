@@ -145,6 +145,8 @@ class ContactsImportViewModel(
         for (batch in contacts.chunked(BATCH_SIZE)) {
             val reply = repository.importContacts(batch.map { ImportedContact(it.name, it.phone) })
             if (reply.type != ReplyType.RESULT) {
+                // Los lotes anteriores ya quedaron guardados
+                onImported(imported)
                 _state.update {
                     it.copy(
                         step = ImportStep.Idle,

@@ -4,13 +4,16 @@ import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.ClientRequestException
+import io.ktor.client.plugins.ResponseException
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.forms.formData
 import io.ktor.client.request.forms.submitFormWithBinaryData
 import io.ktor.client.request.get
+import io.ktor.client.request.patch
 import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.delete
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.parameter
@@ -130,6 +133,66 @@ class GuardianRepository(
                 contentType(ContentType.Application.Json)
                 setBody(PauseUpdateRequest(store.installId, PauseProfile(paused)))
             }
+        }
+
+    suspend fun listContacts(
+        important: Boolean? = null,
+        query: String = "",
+        offset: Int = 0,
+        limit: Int = 200,
+    ): ApiResult<ContactsPage> =
+        callApi { token ->
+            client.get("${store.baseUrl.trimEnd('/')}/app/contacts") {
+                bearerAuth(token)
+                parameter("install_id", store.installId)
+                parameter("important", important)
+                parameter("q", query)
+                parameter("offset", offset)
+                parameter("limit", limit)
+            }
+        }
+
+    suspend fun addContact(name: String, phone: String, relation: String): ApiResult<ContactChange> =
+        callApi { token ->
+            client.post("${store.baseUrl.trimEnd('/')}/app/contacts") {
+                bearerAuth(token)
+                contentType(ContentType.Application.Json)
+                setBody(NewContactRequest(store.installId, name, phone, relation))
+            }
+        }
+
+    suspend fun setImportant(id: String, important: Boolean): ApiResult<ContactChange> =
+        callApi { token ->
+            client.patch("${store.baseUrl.trimEnd('/')}/app/contacts/$id") {
+                bearerAuth(token)
+                contentType(ContentType.Application.Json)
+                setBody(ImportantRequest(store.installId, important))
+            }
+        }
+
+    suspend fun deleteContact(id: String): ApiResult<ContactChange> =
+        callApi { token ->
+            client.delete("${store.baseUrl.trimEnd('/')}/app/contacts/$id") {
+                bearerAuth(token)
+                parameter("install_id", store.installId)
+            }
+        }
+
+    private suspend inline fun <reified T : ApiResponse> callApi(
+        noinline request: suspend (String) -> HttpResponse,
+    ): ApiResult<T> =
+        try {
+            val body = authorized(request).body<T>()
+            if (body.type == ReplyType.DENIED) ApiResult.Failure(body.reply) else ApiResult.Success(body)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ResponseException) {
+            val body = runCatching { e.response.body<ValidationBody>() }.getOrDefault(ValidationBody())
+            val message = if (e.response.status == HttpStatusCode.Unauthorized) SESSION_EXPIRED_MESSAGE
+            else body.reply.ifBlank { "El servidor rechazó la solicitud (${e.response.status.value})." }
+            ApiResult.Failure(message, body.errors)
+        } catch (e: Exception) {
+            ApiResult.Failure("No pude conectar con el asistente. Revisa la conexión.")
         }
 
     // Un 401 puede ser un token viejo: se pide uno nuevo y se reintenta una sola vez

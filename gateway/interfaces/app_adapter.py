@@ -94,3 +94,15 @@ async def handle_document_match(internal_user_id: str, query: str, names: list[s
             return response.json()
     except httpx.HTTPError:
         return {"type": "error", "reply": "No pude comunicarme con el asistente para buscar el documento. Intenta de nuevo."}
+
+
+async def forward(method: str, path: str, **kwargs) -> JSONResponse:
+    """Reenvía al Orchestrator conservando el código y el cuerpo de las respuestas esperadas."""
+    try:
+        async with httpx.AsyncClient(timeout=45.0) as client:
+            response = await client.request(method, f"{ORCHESTRATOR_URL}{path}", **kwargs)
+        if response.status_code in (200, 404, 422, 503):
+            return JSONResponse(status_code=response.status_code, content=response.json())
+    except (httpx.HTTPError, ValueError):
+        pass
+    return JSONResponse(status_code=503, content={"type": "error", "reply": "No pude comunicarme con el asistente. Intenta de nuevo."})

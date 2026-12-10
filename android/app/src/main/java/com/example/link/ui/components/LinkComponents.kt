@@ -349,7 +349,11 @@ fun ContactCard(name: String, relation: String, detail: String, primary: Boolean
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.titleMedium)
-                Text("$relation · $detail", color = LinkMuted, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    listOf(relation, detail).filter { it.isNotBlank() }.joinToString(" · "),
+                    color = LinkMuted,
+                    style = MaterialTheme.typography.bodyMedium
+                )
             }
             if (primary) {
                 Text(

@@ -22,6 +22,9 @@ import com.example.link.ui.screens.caregiver.PauseAssistantScreen
 import com.example.link.ui.screens.caregiver.SettingsScreen
 import com.example.link.ui.screens.connection.ConnectionScreen
 import com.example.link.ui.screens.connection.ConnectionViewModel
+import com.example.link.ui.screens.contacts.AllContactsScreen
+import com.example.link.ui.screens.contacts.AllContactsViewModel
+import com.example.link.ui.screens.contacts.ContactsViewModel
 import com.example.link.ui.screens.documents.DocumentsScreen
 import com.example.link.ui.screens.documents.DocumentsViewModel
 import com.example.link.ui.screens.login.LoginScreen
@@ -70,6 +73,7 @@ private object Routes {
     const val Assistant = "senior/assistant"
     const val Notes = "senior/notes"
     const val SeniorHome = "senior/home"
+    const val AllContacts = "contacts/all"
     const val Listening = "senior/listening"
 }
 
@@ -79,6 +83,7 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
     // Un solo ViewModel de configuración para todo el flujo y las pantallas de Configuración
     val config: ConfigViewModel = viewModel { ConfigViewModel(app.repository, app.connectionStore) }
     val configState by config.state.collectAsState()
+    val contacts: ContactsViewModel = viewModel { ContactsViewModel(app.repository) }
     val seniorName = configState.callName.ifBlank { "tu familiar" }
     // Con sesión iniciada se pasa por Start, que consulta si la configuración ya se completó
     val startDestination = remember {
@@ -89,6 +94,7 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
     val checkConnection: (String) -> Unit = { retry -> navController.navigate("connection/check/$retry") }
     val goToLogin = {
         config.reset()
+        contacts.reset()
         app.connectionStore.setupCompleted = false
         app.connectionStore.personalMode = false
         navController.navigate(Routes.Login) {
@@ -147,9 +153,9 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
         composable(Routes.Contacts) {
             ContactsScreen(
                 config = config,
-                importViewModel = viewModel {
-                    ContactsImportViewModel(app.phoneContactsReader, app.repository, config::onContactsImported)
-                },
+                contacts = contacts,
+                importViewModel = viewModel { newImportViewModel(app, config, contacts) },
+                onViewAll = { navController.navigateSingle(Routes.AllContacts) },
                 onBack = { navController.popBackStack() },
                 onContinue = { navController.navigate(Routes.Apps) }
             )
@@ -263,9 +269,9 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
         composable(Routes.SettingsContacts) {
             ContactsSettingsScreen(
                 config = config,
-                importViewModel = viewModel {
-                    ContactsImportViewModel(app.phoneContactsReader, app.repository, config::onContactsImported)
-                },
+                contacts = contacts,
+                importViewModel = viewModel { newImportViewModel(app, config, contacts) },
+                onViewAll = { navController.navigateSingle(Routes.AllContacts) },
                 onBack = { navController.popBackStack() }
             )
         }
@@ -292,6 +298,10 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
                 },
                 onCheckConnection = { checkConnection("config") }
             )
+        }
+        composable(Routes.AllContacts) {
+            val allContactsViewModel: AllContactsViewModel = viewModel { AllContactsViewModel(app.repository) }
+            AllContactsScreen(viewModel = allContactsViewModel, onBack = { navController.popBackStack() })
         }
         composable(Routes.SeniorHome) {
             RefreshPauseOnResume(config)
@@ -348,6 +358,12 @@ private fun RefreshPauseOnResume(config: ConfigViewModel) {
         onPauseOrDispose {}
     }
 }
+
+private fun newImportViewModel(app: GuardianApplication, config: ConfigViewModel, contacts: ContactsViewModel) =
+    ContactsImportViewModel(app.phoneContactsReader, app.repository) { count ->
+        config.onContactsImported(count)
+        contacts.load()
+    }
 
 // Cada pantalla de asistente (escrita o de voz) tiene su propio motor de voz, que se libera al salir
 private fun newAssistantViewModel(app: GuardianApplication) = AssistantViewModel(

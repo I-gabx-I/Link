@@ -1,14 +1,28 @@
-from fastapi import Depends, FastAPI, Request, UploadFile, File, Form
+import logging
+
+from fastapi import Depends, FastAPI, Path, Request, UploadFile, File, Form
 from pydantic import BaseModel
 from dotenv import load_dotenv
 from auth import verify_token
 from identity import resolve_firebase_user
 from interfaces.telegram_adapter import handle_update
-from interfaces.app_adapter import handle_app_message, handle_app_document, handle_contacts_import, handle_get_config, handle_put_config, handle_document_match
+from interfaces.app_adapter import handle_app_message, handle_app_document, handle_contacts_import, handle_get_config, handle_put_config, handle_document_match, forward
 
 load_dotenv()
 
 app = FastAPI(title="Gateway")
+
+
+# Los parámetros de búsqueda pueden llevar nombres de contactos: no van al registro de accesos
+class _HideQueryString(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple) and len(record.args) == 5:
+            client, method, path, version, status = record.args
+            record.args = (client, method, str(path).split("?")[0], version, status)
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(_HideQueryString())
 
 
 MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
@@ -43,6 +57,22 @@ class ContactIn(BaseModel):
 class ContactsImport(BaseModel):
     install_id: str | None = None
     contacts: list[ContactIn]
+
+
+class NewContact(BaseModel):
+    install_id: str | None = None
+    name: str = ""
+    phone: str = ""
+    relation: str = ""
+
+
+class ContactPatch(BaseModel):
+    install_id: str | None = None
+    relation: str | None = None
+    important: bool | None = None
+
+
+CONTACT_ID = Path(pattern="^[0-9a-f]{24}$")
 
 
 @app.get("/")
@@ -103,3 +133,33 @@ async def app_document_match(body: DocumentMatchIn, claims: dict = Depends(verif
     if len(body.names) > MAX_MATCH_NAMES:
         return {"type": "error", "reply": f"Envía como máximo {MAX_MATCH_NAMES} nombres."}
     return await handle_document_match(_user_id(claims, body.install_id), body.query, body.names)
+
+
+@app.get("/app/contacts")
+async def app_contacts_list(
+    important: bool | None = None,
+    q: str = "",
+    offset: int = 0,
+    limit: int = 200,
+    install_id: str | None = None,
+    claims: dict = Depends(verify_token),
+):
+    body = {"internal_user_id": _user_id(claims, install_id), "important": important, "q": q[:60], "offset": offset, "limit": limit}
+    return await forward("POST", "/contacts/search", json=body)
+
+
+@app.post("/app/contacts")
+async def app_contacts_add(body: NewContact, claims: dict = Depends(verify_token)):
+    data = {"internal_user_id": _user_id(claims, body.install_id), "name": body.name, "phone": body.phone, "relation": body.relation}
+    return await forward("POST", "/contacts", json=data)
+
+
+@app.patch("/app/contacts/{contact_id}")
+async def app_contacts_update(body: ContactPatch, contact_id: str = CONTACT_ID, claims: dict = Depends(verify_token)):
+    data = {"internal_user_id": _user_id(claims, body.install_id), "relation": body.relation, "important": body.important}
+    return await forward("PATCH", f"/contacts/{contact_id}", json=data)
+
+
+@app.delete("/app/contacts/{contact_id}")
+async def app_contacts_delete(contact_id: str = CONTACT_ID, install_id: str | None = None, claims: dict = Depends(verify_token)):
+    return await forward("DELETE", f"/contacts/{contact_id}", params={"internal_user_id": _user_id(claims, install_id)})

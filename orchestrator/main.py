@@ -97,6 +97,27 @@ class ContactsImportRequest(BaseModel):
     contacts: list[ImportedContact]
 
 
+class ContactsQuery(BaseModel):
+    internal_user_id: str
+    important: bool | None = None
+    q: str = ""
+    offset: int = 0
+    limit: int = 200
+
+
+class ContactCreate(BaseModel):
+    internal_user_id: str
+    name: str = ""
+    phone: str = ""
+    relation: str = ""
+
+
+class ContactUpdate(BaseModel):
+    internal_user_id: str
+    relation: str | None = None
+    important: bool | None = None
+
+
 class ConfigUpdate(BaseModel):
     internal_user_id: str
     profile: dict | None = None
@@ -425,6 +446,58 @@ async def contacts_import(req: ContactsImportRequest):
         "imported": result.get("imported", 0),
         "skipped": result.get("skipped", 0),
     }
+
+
+async def _contact_book(tool: str, params: dict, internal_user_id: str):
+    """Operación de la app sobre la agenda, traducida a códigos HTTP."""
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            r = await client.post(
+                f"{AGENT_URLS['contact_add']}/execute",
+                json={"tool": tool, "params": params, "internal_user_id": internal_user_id},
+            )
+        result = r.json()
+    except (httpx.HTTPError, ValueError):
+        result = {"error": "unavailable"}
+    if "error" in result:
+        return JSONResponse(
+            status_code=503,
+            content={"type": "error", "reply": "El servicio de contactos no está disponible en este momento. Intenta de nuevo en unos minutos."},
+        )
+    if "errors" in result:
+        return _validation_error(result["errors"])
+    if result.get("not_found"):
+        return JSONResponse(status_code=404, content={"type": "error", "reply": "Ese contacto ya no existe."})
+    return {"type": "result", "reply": "", **result}
+
+
+async def _change_contacts(tool: str, params: dict, internal_user_id: str):
+    # Cambiar la agenda exige el mismo permiso que contact_add, igual que importar
+    if policy_evaluate("contact_add", internal_user_id)["allowed"] is False:
+        return {"type": "denied", "reply": _blocked_reply(internal_user_id)}
+    return await _contact_book(tool, params, internal_user_id)
+
+
+# POST para que lo buscado no quede escrito en la URL
+@app.post("/contacts/search")
+async def contacts_search(req: ContactsQuery):
+    return await _contact_book("contact_book_list", req.model_dump(exclude={"internal_user_id"}), req.internal_user_id)
+
+
+@app.post("/contacts")
+async def contacts_add(req: ContactCreate):
+    return await _change_contacts("contact_book_add", req.model_dump(exclude={"internal_user_id"}), req.internal_user_id)
+
+
+@app.patch("/contacts/{contact_id}")
+async def contacts_update(contact_id: str, req: ContactUpdate):
+    params = {"id": contact_id, "relation": req.relation, "important": req.important}
+    return await _change_contacts("contact_book_update", params, req.internal_user_id)
+
+
+@app.delete("/contacts/{contact_id}")
+async def contacts_delete(contact_id: str, internal_user_id: str):
+    return await _change_contacts("contact_book_delete", {"id": contact_id}, internal_user_id)
 
 
 @app.post("/document")
