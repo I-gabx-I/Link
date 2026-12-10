@@ -70,6 +70,8 @@ DEVICE_TOOLS = {
 
 BLOCKED_REPLY = "Tu cuidador desactivó este servicio. Si lo necesitas, pídele que lo active."
 PERSONAL_BLOCKED_REPLY = "Desactivaste este servicio en Ajustes. Podés activarlo ahí cuando quieras."
+PAUSED_REPLY = "Guardian está en pausa. Tu cuidador puede reactivarlo."
+PERSONAL_PAUSED_REPLY = "Guardian está en pausa. Podés reactivarlo en Ajustes."
 SATURATED_REPLY = "El asistente está saturado en este momento, intenta de nuevo en unos segundos."
 NOT_UNDERSTOOD_REPLY = "No te entendí bien. ¿Me lo puedes decir de otra forma, una cosa a la vez?"
 EXTRA_ACTIONS_NOTE = "Hice lo primero que pediste; para lo demás, pídemelo de nuevo."
@@ -121,6 +123,13 @@ def _blocked_reply(internal_user_id: str) -> str:
     if caregiver_config.get_usage_mode(internal_user_id) == "personal":
         return PERSONAL_BLOCKED_REPLY
     return BLOCKED_REPLY
+
+
+def _paused_response(internal_user_id: str) -> dict | None:
+    paused, usage_mode = caregiver_config.get_assistant_state(internal_user_id)
+    if not paused:
+        return None
+    return {"type": "denied", "reply": PERSONAL_PAUSED_REPLY if usage_mode == "personal" else PAUSED_REPLY}
 
 
 @app.exception_handler(Exception)
@@ -291,6 +300,10 @@ async def _resolve_place_params(params: dict, internal_user_id: str) -> dict:
 
 @app.post("/process")
 async def process(msg: IncomingMessage):
+    # En pausa no se llama al Planner ni se ejecuta nada pendiente
+    if paused := _paused_response(msg.internal_user_id):
+        return paused
+
     pending_action = pending.get_pending(msg.internal_user_id)
     if pending_action:
         verdict = pending.classify_confirmation(msg.message)
@@ -417,6 +430,8 @@ async def contacts_import(req: ContactsImportRequest):
 @app.post("/document")
 async def document(req: DocumentRequest):
     """Lee un PDF que subió la app: agent_file extrae el texto y Gemini responde solo con ese texto."""
+    if paused := _paused_response(req.internal_user_id):
+        return paused
     policy = policy_evaluate("document_query", req.internal_user_id)
     # Si el cuidador puso Documentos en "confirmar", la confirmación ya se pidió en el chat
     if policy["allowed"] is False:
@@ -474,6 +489,11 @@ def get_config(internal_user_id: str):
 @app.put("/config")
 def put_config(req: ConfigUpdate):
     """Guarda la configuración del cuidador. La validación (y el piso del sistema) viven aquí."""
+    if caregiver_config.is_pause_only(req.profile, req.services):
+        paused = req.profile["assistant_paused"]
+        if not isinstance(paused, bool):
+            return _validation_error({"assistant_paused": caregiver_config.PAUSE_ERROR})
+        return {**caregiver_config.save_pause(req.internal_user_id, paused), "avisos": []}
     clean, errors = caregiver_config.validate({"profile": req.profile, "services": req.services})
     if errors:
         return _validation_error(errors)
@@ -485,6 +505,8 @@ def put_config(req: ConfigUpdate):
 @app.post("/document/match")
 async def document_match(req: DocumentMatchRequest):
     """Elige entre nombres de PDF (nunca su contenido) el que la persona quiso decir."""
+    if paused := _paused_response(req.internal_user_id):
+        return paused
     policy = policy_evaluate("document_query", req.internal_user_id)
     if policy["allowed"] is False:
         return {"type": "denied", "reply": _blocked_reply(req.internal_user_id)}

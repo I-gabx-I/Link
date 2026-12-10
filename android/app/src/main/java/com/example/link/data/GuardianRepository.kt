@@ -123,6 +123,15 @@ class GuardianRepository(
             }
         }
 
+    suspend fun setPaused(paused: Boolean): ConfigResult =
+        callConfig { token ->
+            client.put("${store.baseUrl.trimEnd('/')}/app/config") {
+                bearerAuth(token)
+                contentType(ContentType.Application.Json)
+                setBody(PauseUpdateRequest(store.installId, PauseProfile(paused)))
+            }
+        }
+
     // Un 401 puede ser un token viejo: se pide uno nuevo y se reintenta una sola vez
     private suspend fun authorized(request: suspend (String) -> HttpResponse): HttpResponse {
         try {

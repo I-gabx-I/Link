@@ -24,11 +24,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.example.link.ui.screens.setup.ConfigViewModel
+import com.example.link.ui.screens.setup.ConfigPhase
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -59,6 +60,7 @@ import com.example.link.ui.theme.LinkSuccessSoft
 @Composable
 fun DashboardScreen(
     seniorName: String,
+    paused: Boolean,
     onSettings: () -> Unit,
     onPause: () -> Unit,
     onSeniorMode: () -> Unit
@@ -71,23 +73,37 @@ fun DashboardScreen(
     ) {
         Text("PANEL DEL CUIDADOR", color = LinkBlue, style = MaterialTheme.typography.labelMedium)
         Spacer(Modifier.height(7.dp))
-        Text("Todo está en calma", style = MaterialTheme.typography.headlineMedium)
+        Text(if (paused) "Asistente en pausa" else "Todo está en calma", style = MaterialTheme.typography.headlineMedium)
         Text("Resumen de la actividad de $seniorName", color = LinkMuted, style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(20.dp))
 
         LinkCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(44.dp).background(LinkSuccessSoft, CircleShape), contentAlignment = Alignment.Center) {
-                    LinkIcon(LinkIconType.Check, "Activo", Modifier.size(23.dp), LinkSuccess)
+                Box(Modifier.size(44.dp).background(if (paused) LinkBlueSoft else LinkSuccessSoft, CircleShape), contentAlignment = Alignment.Center) {
+                    LinkIcon(
+                        if (paused) LinkIconType.Pause else LinkIconType.Check,
+                        if (paused) "En pausa" else "Activo",
+                        Modifier.size(23.dp),
+                        if (paused) LinkBlue else LinkSuccess
+                    )
                 }
                 Spacer(Modifier.size(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(seniorName, style = MaterialTheme.typography.titleLarge)
-                    Text("Asistente activo", color = LinkSuccess, style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        if (paused) "Asistente en pausa" else "Asistente activo",
+                        color = if (paused) LinkBlue else LinkSuccess,
+                        style = MaterialTheme.typography.labelLarge
+                    )
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Text("Guardian está listo para ayudar cuando $seniorName lo necesite.", color = LinkMuted, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                if (paused) "$seniorName no podrá usarlo hasta que lo reactives."
+                else "Guardian está listo para ayudar cuando $seniorName lo necesite.",
+                color = LinkMuted,
+                style = MaterialTheme.typography.bodyMedium
+            )
         }
         Spacer(Modifier.height(14.dp))
 
@@ -116,7 +132,7 @@ fun DashboardScreen(
         Spacer(Modifier.height(18.dp))
         PrimaryButton("Abrir modo adulto mayor", onSeniorMode, leadingIcon = LinkIconType.Microphone)
         Spacer(Modifier.height(10.dp))
-        SecondaryButton("Pausar asistente", onPause)
+        SecondaryButton(if (paused) "Reactivar asistente" else "Pausar asistente", onPause)
     }
 }
 
@@ -146,6 +162,7 @@ private fun MetricCard(
 fun SettingsScreen(
     seniorName: String,
     personal: Boolean,
+    paused: Boolean,
     onBack: () -> Unit,
     onUsageMode: () -> Unit,
     onDashboard: () -> Unit,
@@ -173,6 +190,16 @@ fun SettingsScreen(
         Spacer(Modifier.height(24.dp))
         Text("USO DIARIO", color = LinkMuted, style = MaterialTheme.typography.labelMedium)
         Spacer(Modifier.height(10.dp))
+        // Con cuidador, la pausa está en la barra inferior
+        if (personal) {
+            SettingRow(
+                LinkIconType.Pause,
+                if (paused) "Reactivar asistente" else "Pausar asistente",
+                if (paused) "Guardian está en pausa" else "Guardian está activo",
+                onPause
+            )
+            Spacer(Modifier.height(10.dp))
+        }
         SettingRow(LinkIconType.Person, "Contactos importantes", if (personal) "Tus personas de confianza" else "Personas de confianza", onContacts)
         Spacer(Modifier.height(10.dp))
         SettingRow(
@@ -209,16 +236,7 @@ fun SettingsScreen(
         Text("Los cambios se pueden hacer en cualquier momento.", color = LinkMuted, style = MaterialTheme.typography.bodyMedium)
     }
     if (personal) {
-        Column(
-            Modifier.fillMaxSize().background(LinkBackground).statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp)
-        ) {
-            LinkTopBar(onBack = onBack)
-            Spacer(Modifier.height(19.dp))
-            Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-                content = content
-            )
-        }
+        PersonalPage(onBack, content)
     } else {
         CaregiverPage(
             current = "settings",
@@ -232,87 +250,122 @@ fun SettingsScreen(
 
 @Composable
 fun PauseAssistantScreen(
+    config: ConfigViewModel,
     seniorName: String,
+    onBack: () -> Unit,
     onDashboard: () -> Unit,
-    onSettings: () -> Unit
+    onSettings: () -> Unit,
+    onCheckConnection: () -> Unit
 ) {
-    var paused by rememberSaveable { mutableStateOf(false) }
-    var duration by rememberSaveable { mutableStateOf("30 minutos") }
-    CaregiverPage(
-        current = "pause",
-        onDashboard = onDashboard,
-        onSettings = onSettings,
-        onPause = {}
-    ) {
-        Text("PANEL DEL CUIDADOR", color = LinkBlue, style = MaterialTheme.typography.labelMedium)
-        Spacer(Modifier.height(7.dp))
+    val state by config.state.collectAsState()
+    LaunchedEffect(Unit) { config.load() }
+    val personal = state.forSelf
+    val paused = state.paused
+    val onExit = if (personal) onBack else onDashboard
+
+    val content: @Composable ColumnScope.() -> Unit = {
+        if (!personal) {
+            Text("PANEL DEL CUIDADOR", color = LinkBlue, style = MaterialTheme.typography.labelMedium)
+            Spacer(Modifier.height(7.dp))
+        }
         Text(if (paused) "Asistente pausado" else "¿Pausar el asistente?", style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(18.dp))
-        LinkCard {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(92.dp).background(LinkBlueSoft, CircleShape), contentAlignment = Alignment.Center) {
-                    LinkIcon(
-                        if (paused) LinkIconType.Check else LinkIconType.Pause,
-                        if (paused) "Pausado" else "Pausa",
-                        Modifier.size(44.dp),
-                        if (paused) LinkSuccess else LinkBlue,
-                        4.dp
-                    )
+        when (state.phase) {
+            ConfigPhase.Loading -> CircularProgressIndicator(color = LinkBlue)
+            ConfigPhase.LoadFailed -> {
+                Text(state.loadError.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(12.dp))
+                SecondaryButton("Reintentar", { config.load() })
+                if (state.connectionError) {
+                    Spacer(Modifier.height(10.dp))
+                    SecondaryButton("Revisar conexión", onCheckConnection)
                 }
-                Spacer(Modifier.height(16.dp))
-                Text(if (paused) "Guardian está en pausa" else "Guardian está activo", style = MaterialTheme.typography.titleLarge)
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    if (paused) "$seniorName no podrá usarlo hasta que lo reactives."
-                    else "Mientras esté pausado, $seniorName no podrá usarlo.",
-                    color = LinkMuted,
-                    style = MaterialTheme.typography.bodyLarge
+            }
+            ConfigPhase.Ready -> {
+                LinkCard {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.size(92.dp).background(LinkBlueSoft, CircleShape), contentAlignment = Alignment.Center) {
+                            LinkIcon(
+                                if (paused) LinkIconType.Pause else LinkIconType.Check,
+                                if (paused) "Pausado" else "Activo",
+                                Modifier.size(44.dp),
+                                if (paused) LinkBlue else LinkSuccess,
+                                4.dp
+                            )
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        Text(if (paused) "Guardian está en pausa" else "Guardian está activo", style = MaterialTheme.typography.titleLarge)
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            when {
+                                personal && paused -> "No responderá hasta que lo reactives."
+                                personal -> "Mientras esté pausado, Guardian no responderá."
+                                paused -> "$seniorName no podrá usarlo hasta que lo reactives."
+                                else -> "Mientras esté pausado, $seniorName no podrá usarlo."
+                            },
+                            color = LinkMuted,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text("La configuración no se perderá.", color = LinkMuted, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+                state.pauseError?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(10.dp))
+                    if (state.connectionError) {
+                        SecondaryButton("Revisar conexión", onCheckConnection)
+                        Spacer(Modifier.height(10.dp))
+                    }
+                }
+                PrimaryButton(
+                    when {
+                        state.pauseSaving -> "Guardando…"
+                        paused -> "Reactivar asistente"
+                        else -> "Sí, pausar"
+                    },
+                    { config.setPaused(!paused) },
+                    enabled = !state.pauseSaving,
+                    leadingIcon = if (paused) null else LinkIconType.Pause
                 )
-                Spacer(Modifier.height(6.dp))
-                Text("La configuración no se perderá.", color = LinkMuted, style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(10.dp))
+                SecondaryButton(
+                    when {
+                        !paused -> "Cancelar"
+                        personal -> "Volver"
+                        else -> "Volver al inicio"
+                    },
+                    onExit
+                )
             }
         }
-        Spacer(Modifier.height(20.dp))
-        if (!paused) {
-            Text("¿Por cuánto tiempo?", style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(10.dp))
-            LinkCard {
-                listOf("30 minutos", "1 hora", "Hasta que lo active").forEachIndexed { index, item ->
-                    DurationRow(item, selected = duration == item) { duration = item }
-                    if (index < 2) SectionDivider()
-                }
-            }
-            Spacer(Modifier.height(18.dp))
-            PrimaryButton("Sí, pausar", { paused = true }, leadingIcon = LinkIconType.Pause)
-            Spacer(Modifier.height(10.dp))
-            SecondaryButton("Cancelar", onDashboard)
-        } else {
-            LinkCard {
-                Text("Duración seleccionada", color = LinkMuted, style = MaterialTheme.typography.bodyMedium)
-                Text(duration, style = MaterialTheme.typography.titleMedium)
-            }
-            Spacer(Modifier.height(18.dp))
-            PrimaryButton("Reactivar asistente", { paused = false })
-            Spacer(Modifier.height(10.dp))
-            SecondaryButton("Volver al inicio", onDashboard)
-        }
+    }
+
+    if (personal) {
+        PersonalPage(onBack, content)
+    } else {
+        CaregiverPage(
+            current = "pause",
+            onDashboard = onDashboard,
+            onSettings = onSettings,
+            onPause = {},
+            content = content
+        )
     }
 }
 
 @Composable
-private fun DurationRow(text: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(role = Role.RadioButton, onClick = onClick).padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
+private fun PersonalPage(onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.fillMaxSize().background(LinkBackground).statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp)
     ) {
-        Box(
-            Modifier.size(22.dp).border(2.dp, if (selected) LinkBlue else LinkBorder, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            if (selected) Box(Modifier.size(11.dp).background(LinkBlue, CircleShape))
-        }
-        Spacer(Modifier.size(12.dp))
-        Text(text, style = MaterialTheme.typography.titleMedium)
+        LinkTopBar(onBack = onBack)
+        Spacer(Modifier.height(19.dp))
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            content = content
+        )
     }
 }
 

@@ -58,6 +58,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.link.data.ReplyType
 import com.example.link.ui.components.LinkCard
+import com.example.link.ui.components.InfoPanel
 import com.example.link.ui.components.LinkIcon
 import com.example.link.ui.components.LinkIconType
 import com.example.link.ui.components.LinkLogo
@@ -83,7 +84,9 @@ fun SeniorHomeScreen(
     onWrite: () -> Unit,
     onNotes: () -> Unit,
     accessLabel: String, // "Ajustes" en uso personal, "Cuidador" si la usa un familiar
-    onAccess: () -> Unit
+    onAccess: () -> Unit,
+    paused: Boolean,
+    pausedHint: String
 ) {
     Column(
         Modifier.fillMaxSize().background(LinkBackground).statusBarsPadding().navigationBarsPadding()
@@ -105,15 +108,19 @@ fun SeniorHomeScreen(
             }
             Spacer(Modifier.height(10.dp))
             Text("¿En qué puedo ayudarte?", color = LinkMuted, fontSize = 20.sp, lineHeight = 27.sp)
+            if (paused) {
+                Spacer(Modifier.height(18.dp))
+                InfoPanel("Guardian está en pausa", pausedHint)
+            }
             Spacer(Modifier.height(34.dp))
 
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                LargeMicrophoneButton(onClick = onListen)
+                LargeMicrophoneButton(enabled = !paused, onClick = onListen)
                 Spacer(Modifier.height(12.dp))
-                Text("Toca para hablar", color = LinkMuted, fontSize = 17.sp)
+                Text(if (paused) "En pausa" else "Toca para hablar", color = LinkMuted, fontSize = 17.sp)
             }
             Spacer(Modifier.height(28.dp))
-            PrimaryButton("HABLAR", onListen, Modifier.height(66.dp), leadingIcon = LinkIconType.Microphone)
+            PrimaryButton("HABLAR", onListen, Modifier.height(66.dp), enabled = !paused, leadingIcon = LinkIconType.Microphone)
             Spacer(Modifier.height(12.dp))
             SecondaryButton("Escribir una solicitud", onWrite, Modifier.height(60.dp))
             Spacer(Modifier.height(12.dp))
@@ -130,7 +137,7 @@ fun SeniorHomeScreen(
 }
 
 @Composable
-private fun LargeMicrophoneButton(onClick: () -> Unit) {
+private fun LargeMicrophoneButton(enabled: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.size(176.dp).background(LinkBlueSoft.copy(alpha = .72f), CircleShape),
         contentAlignment = Alignment.Center
@@ -140,9 +147,9 @@ private fun LargeMicrophoneButton(onClick: () -> Unit) {
             contentAlignment = Alignment.Center
         ) {
             Surface(
-                modifier = Modifier.size(124.dp).clickable(role = Role.Button, onClick = onClick),
+                modifier = Modifier.size(124.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
                 shape = CircleShape,
-                color = LinkBlue,
+                color = if (enabled) LinkBlue else LinkBorder,
                 shadowElevation = 7.dp
             ) {
                 Box(contentAlignment = Alignment.Center) {

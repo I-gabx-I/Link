@@ -11,6 +11,7 @@ import com.example.link.data.ServiceConfig
 import com.example.link.data.ServiceUpdate
 import com.example.link.data.USAGE_CAREGIVER
 import com.example.link.data.USAGE_PERSONAL
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +38,9 @@ data class ConfigUiState(
     val saveError: String? = null,
     val serverErrors: Map<String, String> = emptyMap(),
     val avisos: List<String> = emptyList(),
+    val paused: Boolean = false,
+    val pauseSaving: Boolean = false,
+    val pauseError: String? = null,
 ) {
     // Los mismos errores que valida el servidor, para mostrarlos debajo del campo
     val seniorNameError: String? get() = serverErrors["senior_name"] ?: validateSeniorName(seniorName)
@@ -80,6 +84,8 @@ class ConfigViewModel(
     private val _state = MutableStateFlow(ConfigUiState(forSelf = store.personalMode))
     val state: StateFlow<ConfigUiState> = _state.asStateFlow()
 
+    private var pauseRefresh: Job? = null
+
     // Al cerrar sesión no puede quedar nada de la cuenta anterior, ni llegar respuestas pendientes
     fun reset() {
         viewModelScope.coroutineContext.cancelChildren()
@@ -110,6 +116,8 @@ class ConfigViewModel(
                 loadError = null,
                 connectionError = false,
                 forSelf = personal,
+                paused = config.profile.assistantPaused == true,
+                pauseError = null,
                 seniorName = config.profile.seniorName,
                 preferredName = config.profile.preferredName,
                 setupCompleted = config.profile.setupCompleted,
@@ -119,6 +127,36 @@ class ConfigViewModel(
                 serverErrors = emptyMap(),
                 avisos = if (keepMessages) config.avisos else emptyList(),
             )
+        }
+    }
+
+    // ---- Pausa del asistente ----
+
+    // Solo actualiza la pausa, sin tocar el borrador; si falla se conserva el último estado
+    fun refreshPause() {
+        if (pauseRefresh?.isActive == true || _state.value.pauseSaving) return
+        pauseRefresh = viewModelScope.launch {
+            val result = repository.getConfig()
+            if (result is ConfigResult.Success) {
+                _state.update { it.copy(paused = result.config.profile.assistantPaused == true) }
+            }
+        }
+    }
+
+    fun setPaused(paused: Boolean) {
+        if (_state.value.pauseSaving) return
+        pauseRefresh?.cancel()
+        _state.update { it.copy(pauseSaving = true, pauseError = null) }
+        viewModelScope.launch {
+            when (val result = repository.setPaused(paused)) {
+                is ConfigResult.Success -> _state.update {
+                    it.copy(pauseSaving = false, paused = result.config.profile.assistantPaused == true)
+                }
+                is ConfigResult.Invalid -> _state.update { it.copy(pauseSaving = false, pauseError = result.message) }
+                is ConfigResult.Failure -> _state.update {
+                    it.copy(pauseSaving = false, pauseError = result.message, connectionError = result.connection)
+                }
+            }
         }
     }
 

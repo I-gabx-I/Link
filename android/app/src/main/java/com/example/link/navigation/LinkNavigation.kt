@@ -6,6 +6,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -193,17 +194,21 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
             )
         }
         composable(Routes.Dashboard) {
+            RefreshPauseOnResume(config)
             DashboardScreen(
                 seniorName = seniorName,
+                paused = configState.paused,
                 onSettings = { navController.navigateSingle(Routes.Settings) },
                 onPause = { navController.navigateSingle(Routes.Pause) },
                 onSeniorMode = { navController.navigateSingle(Routes.SeniorHome) }
             )
         }
         composable(Routes.Settings) {
+            RefreshPauseOnResume(config)
             SettingsScreen(
                 seniorName = seniorName,
                 personal = configState.forSelf,
+                paused = configState.paused,
                 onBack = { navController.popBackStack() },
                 onUsageMode = { navController.navigate(Routes.SettingsUsageMode) },
                 onDashboard = { navController.returnTo(Routes.Dashboard) },
@@ -247,9 +252,12 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
         }
         composable(Routes.Pause) {
             PauseAssistantScreen(
+                config = config,
                 seniorName = seniorName,
+                onBack = { navController.popBackStack() },
                 onDashboard = { navController.returnTo(Routes.Dashboard) },
-                onSettings = { navController.navigateSingle(Routes.Settings) }
+                onSettings = { navController.navigateSingle(Routes.Settings) },
+                onCheckConnection = { checkConnection("config") }
             )
         }
         composable(Routes.SettingsContacts) {
@@ -286,6 +294,7 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
             )
         }
         composable(Routes.SeniorHome) {
+            RefreshPauseOnResume(config)
             SeniorHomeScreen(
                 name = configState.callName,
                 onListen = { navController.navigate(Routes.Listening) },
@@ -295,7 +304,9 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
                 onAccess = {
                     if (configState.forSelf) navController.navigateSingle(Routes.Settings)
                     else navController.returnTo(Routes.Dashboard)
-                }
+                },
+                paused = configState.paused,
+                pausedHint = if (configState.forSelf) "Puedes reactivarlo en Ajustes." else "Tu cuidador puede reactivarlo."
             )
         }
         composable(Routes.Assistant) {
@@ -326,6 +337,15 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
                 }
             )
         }
+    }
+}
+
+// Al entrar a la pantalla o volver a la app se consulta si el asistente sigue en pausa
+@Composable
+private fun RefreshPauseOnResume(config: ConfigViewModel) {
+    LifecycleResumeEffect(Unit) {
+        config.refreshPause()
+        onPauseOrDispose {}
     }
 }
 

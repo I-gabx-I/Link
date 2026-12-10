@@ -6,11 +6,13 @@ Regla central (piso del sistema): el cuidador puede endurecer, nunca aflojar.
 from datetime import datetime, timezone
 
 from policy_engine.policy import db, RISK_LEVELS, get_or_create_permissions
+from policy_engine import pending_actions
 from policy_engine.services import SERVICES, SERVICES_BY_ID, HIDDEN_TOOLS
 
 VALID_MODES = ("auto", "confirm")
 USAGE_MODES = ("personal", "caregiver")
 DEFAULT_USAGE_MODE = "caregiver"
+PAUSE_ERROR = "La pausa del asistente debe ser verdadero o falso."
 
 
 def _usage_mode(data: dict) -> str:
@@ -18,9 +20,19 @@ def _usage_mode(data: dict) -> str:
     return mode if mode in USAGE_MODES else DEFAULT_USAGE_MODE
 
 
-def get_usage_mode(internal_user_id: str) -> str:
+def _user_data(internal_user_id: str) -> dict:
     user = db.collection("users").document(internal_user_id).get()
-    return _usage_mode(user.to_dict() if user.exists else {})
+    return user.to_dict() if user.exists else {}
+
+
+def get_usage_mode(internal_user_id: str) -> str:
+    return _usage_mode(_user_data(internal_user_id))
+
+
+def get_assistant_state(internal_user_id: str) -> tuple[bool, str]:
+    """(en_pausa, modo_de_uso), con una sola lectura."""
+    data = _user_data(internal_user_id)
+    return data.get("assistant_paused") is True, _usage_mode(data)
 
 
 def _reason(service: dict, usage_mode: str) -> str:
@@ -47,8 +59,7 @@ def _service_state(service: dict, permissions: dict) -> dict:
 
 
 def get_config(internal_user_id: str) -> dict:
-    user = db.collection("users").document(internal_user_id).get()
-    data = user.to_dict() if user.exists else {}
+    data = _user_data(internal_user_id)
     permissions = get_or_create_permissions(internal_user_id)
     usage_mode = _usage_mode(data)
     return {
@@ -57,6 +68,7 @@ def get_config(internal_user_id: str) -> dict:
             "preferred_name": data.get("preferred_name", ""),
             "setup_completed": bool(data.get("setup_completed", False)),
             "usage_mode": usage_mode,
+            "assistant_paused": data.get("assistant_paused") is True,
         },
         "services": [
             {
@@ -118,7 +130,12 @@ def validate(payload: dict) -> tuple[dict, dict]:
     if setup_completed is not None and not isinstance(setup_completed, bool):
         errors["setup_completed"] = "El estado de la configuración debe ser verdadero o falso."
         setup_completed = None
+    paused = profile.get("assistant_paused")
+    if paused is not None and not isinstance(paused, bool):
+        errors["assistant_paused"] = PAUSE_ERROR
+        paused = None
     clean["profile"] = {
+        "assistant_paused": paused,
         "senior_name": senior,
         "preferred_name": preferred,
         "setup_completed": setup_completed,
@@ -167,7 +184,7 @@ def _diff(before: dict, after: dict) -> dict:
     changes: dict = {}
     profile = {
         k: {"antes": before["profile"][k], "ahora": after["profile"][k]}
-        for k in ("senior_name", "preferred_name", "setup_completed", "usage_mode")
+        for k in ("senior_name", "preferred_name", "setup_completed", "usage_mode", "assistant_paused")
         if before["profile"][k] != after["profile"][k]
     }
     if profile:
@@ -223,6 +240,10 @@ def save_config(internal_user_id: str, clean: dict, source: str = "app") -> dict
         user_update["setup_completed"] = profile["setup_completed"]
     if profile["usage_mode"] is not None:
         user_update["usage_mode"] = profile["usage_mode"]
+    if profile["assistant_paused"] is not None:
+        user_update["assistant_paused"] = profile["assistant_paused"]
+        if profile["assistant_paused"]:
+            pending_actions.clear_pending(internal_user_id)
     db.collection("users").document(internal_user_id).set(user_update, merge=True)
     db.collection("permissions").document(internal_user_id).set({
         "granted_tools": sorted(granted),
@@ -231,6 +252,10 @@ def save_config(internal_user_id: str, clean: dict, source: str = "app") -> dict
         "known_tools": sorted(RISK_LEVELS.keys()),
     }, merge=True)
 
+    return _audit(internal_user_id, before, now, source)
+
+
+def _audit(internal_user_id: str, before: dict, now: datetime, source: str) -> dict:
     after = get_config(internal_user_id)
     # Registro de cambios: solo se agrega, nunca se edita ni se borra
     db.collection("config_audit").document(internal_user_id).collection("items").add({
@@ -239,3 +264,20 @@ def save_config(internal_user_id: str, clean: dict, source: str = "app") -> dict
         "changes": _diff(before, after),
     })
     return after
+
+
+def is_pause_only(profile, services) -> bool:
+    """Pausar o reactivar no depende de que el resto de la configuración sea válida."""
+    return services is None and isinstance(profile, dict) and set(profile) == {"assistant_paused"}
+
+
+def save_pause(internal_user_id: str, paused: bool, source: str = "app") -> dict:
+    before = get_config(internal_user_id)
+    now = datetime.now(timezone.utc)
+    db.collection("users").document(internal_user_id).set(
+        {"assistant_paused": paused, "updated_at": now.isoformat()}, merge=True
+    )
+    if paused:
+        # Un "sí" posterior a la reactivación no debe ejecutar algo pedido antes de la pausa
+        pending_actions.clear_pending(internal_user_id)
+    return _audit(internal_user_id, before, now, source)

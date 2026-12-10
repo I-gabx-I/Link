@@ -67,6 +67,8 @@ data class ProfileConfig(
     @SerialName("preferred_name") val preferredName: String = "",
     @SerialName("setup_completed") val setupCompleted: Boolean = false,
     @SerialName("usage_mode") val usageMode: String = USAGE_CAREGIVER,
+    // null al guardar el resto de la configuración: la pausa no cambia
+    @SerialName("assistant_paused") val assistantPaused: Boolean? = null,
 )
 
 // Un servicio del catálogo del servidor: la app no tiene la lista escrita, la dibuja con esto.
@@ -86,6 +88,15 @@ data class CaregiverConfig(
     val profile: ProfileConfig = ProfileConfig(),
     val services: List<ServiceConfig> = emptyList(),
     val avisos: List<String> = emptyList(),
+)
+
+@Serializable
+data class PauseProfile(@SerialName("assistant_paused") val assistantPaused: Boolean)
+
+@Serializable
+data class PauseUpdateRequest(
+    @SerialName("install_id") val installId: String,
+    val profile: PauseProfile,
 )
 
 @Serializable
