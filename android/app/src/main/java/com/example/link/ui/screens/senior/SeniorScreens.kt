@@ -11,7 +11,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -49,7 +48,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -74,7 +72,6 @@ import com.example.link.ui.theme.LinkBorder
 import com.example.link.ui.theme.LinkInk
 import com.example.link.ui.theme.LinkMuted
 import com.example.link.ui.theme.LinkSuccess
-import com.example.link.ui.theme.LinkSuccessSoft
 import com.example.link.ui.theme.LinkWave
 
 @Composable
@@ -370,75 +367,6 @@ private fun Waveform(active: Boolean) {
                 cap = StrokeCap.Round
             )
         }
-    }
-}
-
-@Composable
-fun ConfirmationScreen(
-    onBack: () -> Unit,
-    onCancel: () -> Unit,
-    onDone: () -> Unit
-) {
-    var confirmed by remember { mutableStateOf(false) }
-    SeniorPage(onBack = onBack) {
-        Spacer(Modifier.height(26.dp))
-        if (!confirmed) {
-            Row(
-                Modifier.background(LinkSuccessSoft, CircleShape).padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                LinkIcon(LinkIconType.Check, "Confirmación requerida", Modifier.size(17.dp), LinkSuccess)
-                Spacer(Modifier.width(7.dp))
-                Text("Antes de llamar", color = LinkSuccess, fontWeight = FontWeight.Bold)
-            }
-            Spacer(Modifier.height(22.dp))
-            Text("¿Quieres llamar\na María?", fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.ExtraBold)
-            Spacer(Modifier.height(8.dp))
-            Text("Confirma para preparar la llamada.", color = LinkMuted, fontSize = 18.sp)
-            Spacer(Modifier.height(24.dp))
-            LinkCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(68.dp).background(LinkBlueSoft, CircleShape), contentAlignment = Alignment.Center) {
-                        Text("M", color = LinkBlue, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Column {
-                        Text("María", fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                        Text("Tu hija", color = LinkMuted, fontSize = 17.sp)
-                    }
-                }
-            }
-            Spacer(Modifier.height(22.dp))
-            Surface(color = LinkBlueSoft, shape = RoundedCornerShape(15.dp)) {
-                Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
-                    LinkIcon(LinkIconType.Lock, "Protección", Modifier.size(24.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Text("Guardian siempre te pedirá permiso antes de llamar o enviar mensajes.", color = LinkMuted, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-            Spacer(Modifier.height(24.dp))
-            PrimaryButton("Sí, llamar", { confirmed = true }, Modifier.height(66.dp), leadingIcon = LinkIconType.Phone)
-            Spacer(Modifier.height(11.dp))
-            SecondaryButton("No, cancelar", onCancel, Modifier.height(62.dp))
-        } else {
-            Spacer(Modifier.height(40.dp))
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(132.dp).background(LinkSuccessSoft, CircleShape), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(88.dp).background(LinkSuccess, CircleShape), contentAlignment = Alignment.Center) {
-                        LinkIcon(LinkIconType.Check, "Acción preparada", Modifier.size(48.dp), Color.White, 4.dp)
-                    }
-                }
-                Spacer(Modifier.height(28.dp))
-                Text("Acción preparada", fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
-                Spacer(Modifier.height(10.dp))
-                Text("La llamada a María está lista.", color = LinkMuted, fontSize = 20.sp, textAlign = TextAlign.Center)
-                Spacer(Modifier.height(8.dp))
-                Text("Esta es una simulación para la demostración.", color = LinkMuted, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-            }
-            Spacer(Modifier.height(44.dp))
-            PrimaryButton("Volver al inicio", onDone, Modifier.height(66.dp))
-        }
-        Spacer(Modifier.height(12.dp))
     }
 }
 

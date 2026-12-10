@@ -158,7 +158,6 @@ def _resolve_contact(internal_user_id: str, name: str) -> dict:
         legacy_username = legacy.get(wanted, (None, None))[1]
         return _contact_reply(name.strip(), doc.to_dict() if doc.exists else {}, legacy_username)
 
-    # Sin coincidencia exacta: buscar por "contiene" en la agenda y en el mapa viejo
     book = {d.id: d.to_dict() for d in _items(internal_user_id).stream()}
     matches = {}  # nombre_normalizado -> nombre para mostrar
     for doc_id, data in book.items():

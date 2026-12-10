@@ -62,8 +62,7 @@ class DeviceActions(
         }
         val finalQuestion = question.ifBlank { "Haz un resumen breve" }
 
-        // 1) Búsqueda local tolerante   2) si no hay una coincidencia clara, el asistente elige entre los NOMBRES
-        // 3) si tampoco, se le ofrecen a la persona los más recientes
+        // Sin una coincidencia local clara, el asistente elige entre los NOMBRES; si tampoco, elige la persona
         val found = DocumentMatcher.pickClear(query, pdfs) { it.name }
             ?: askAssistantToPick(query, pdfs)
             ?: return notFound(query, finalQuestion, pdfs)

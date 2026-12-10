@@ -210,7 +210,7 @@ def match_document_name(query: str, filenames: list[str]):
     """Elige, de una lista de nombres de archivo, el que corresponde a lo que la persona dijo.
 
     Devuelve el nombre elegido (siempre uno de la lista), NO_MATCH si ninguno encaja,
-    o None si el LLM no está disponible (se maneja igual que en las demás llamadas, ver T9).
+    o None si el LLM no está disponible.
     Solo recibe nombres de archivo: nunca el contenido.
     """
     numbered = "\n".join(f"{i}. {name}" for i, name in enumerate(filenames, start=1))

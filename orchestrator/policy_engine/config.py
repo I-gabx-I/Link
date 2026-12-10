@@ -89,7 +89,7 @@ def _validate_name(value, field: str, min_len: int, max_len: int, errors: dict, 
     if not isinstance(value, str) or not value.strip():
         errors[field] = empty_msg
         return None
-    value = " ".join(value.split())  # recorta y junta espacios repetidos
+    value = " ".join(value.split())
     if len(value) < min_len:
         errors[field] = f"{label} debe tener al menos {min_len} letras."
         return None
@@ -118,7 +118,6 @@ def validate(payload: dict) -> tuple[dict, dict]:
     senior = _validate_name(profile.get("senior_name"), "senior_name", 2, 60, errors, "Escribe el nombre completo.", "El nombre completo")
     raw_preferred = profile.get("preferred_name")
     if raw_preferred is None or raw_preferred == "":
-        # Si no viene, se usa el nombre completo (recortado al máximo permitido)
         preferred = senior[:30].rstrip() if senior else None
     else:
         preferred = _validate_name(

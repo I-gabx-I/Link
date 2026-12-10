@@ -95,8 +95,6 @@ class AssistantViewModel(
 
     fun stopSpeaking() = speaker.stop()
 
-    fun clearVoiceMessage() = _state.update { it.copy(voiceMessage = null) }
-
     // Mensaje del permiso de micrófono denegado: lo muestra la pantalla de voz
     fun onMicrophoneDenied() = _state.update { it.copy(voiceMessage = messageFor(SpeechError.NO_PERMISSION)) }
 

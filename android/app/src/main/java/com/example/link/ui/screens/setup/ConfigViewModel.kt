@@ -185,8 +185,6 @@ class ConfigViewModel(
 
     fun onContactsImported(count: Int) = _state.update { it.copy(contactsImported = it.contactsImported + count) }
 
-    fun clearMessages() = _state.update { it.copy(saveError = null, avisos = emptyList()) }
-
     // ---- Guardar (PUT /app/config) ----
 
     /**

@@ -11,8 +11,8 @@ load_dotenv()
 app = FastAPI(title="Gateway")
 
 
-MAX_DOCUMENT_BYTES = 10 * 1024 * 1024  # 10 MB
-MAX_IMPORT_CONTACTS = 200  # contactos por llamada de importación
+MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
+MAX_IMPORT_CONTACTS = 200
 
 
 class AppMessage(BaseModel):
@@ -26,7 +26,7 @@ class ConfigIn(BaseModel):
     services: list | None = None
 
 
-MAX_MATCH_NAMES = 50  # nombres de PDF por consulta de /app/document/match
+MAX_MATCH_NAMES = 50
 
 
 class DocumentMatchIn(BaseModel):

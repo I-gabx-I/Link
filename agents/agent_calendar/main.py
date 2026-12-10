@@ -58,7 +58,7 @@ def _create_event(summary: str, date: str, time: str, duration_minutes: int = 60
         "start": {"dateTime": start_dt.strftime("%Y-%m-%dT%H:%M:%S"), "timeZone": "America/Guatemala"},
         "end": {"dateTime": end_dt.strftime("%Y-%m-%dT%H:%M:%S"), "timeZone": "America/Guatemala"},
     }
-    created = service.events().insert(calendarId=CALENDAR_ID, body=event).execute()
+    service.events().insert(calendarId=CALENDAR_ID, body=event).execute()
     return f"Evento creado: '{summary}' el {date} a las {time}."
 
 

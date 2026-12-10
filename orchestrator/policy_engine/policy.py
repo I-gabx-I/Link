@@ -10,7 +10,6 @@ if not firebase_admin._apps:
 
 db = firestore.client()
 
-# Fase 3: tabla de riesgo. Se amplía cuando se agreguen agentes reales.
 RISK_LEVELS = {
     "chat": 0,
     "echo": 1,
@@ -65,7 +64,6 @@ def evaluate(tool: str, internal_user_id: str) -> dict:
 
     permissions = get_or_create_permissions(internal_user_id)
     risk = RISK_LEVELS[tool]
-    # El cuidador desactivó el servicio de esta herramienta
     if tool not in permissions["granted_tools"]:
         return {"allowed": False, "reason": "bloqueado_por_cuidador", "risk": risk}
 

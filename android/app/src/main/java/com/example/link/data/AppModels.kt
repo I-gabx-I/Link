@@ -126,7 +126,7 @@ sealed interface ConfigResult {
     data class Success(val config: CaregiverConfig) : ConfigResult
     // El servidor rechazó los datos (422)
     data class Invalid(val message: String, val errors: Map<String, String>) : ConfigResult
-    // Sin conexión, clave inválida u otro fallo: lo ingresado no se pierde
+    // Sin conexión, sesión vencida u otro fallo: lo ingresado no se pierde
     // connection = true cuando no se pudo llegar al backend (dirección vieja, sin red)
     data class Failure(val message: String, val connection: Boolean = false) : ConfigResult
 }

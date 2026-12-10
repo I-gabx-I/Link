@@ -162,7 +162,7 @@ fun SeniorDataScreen(config: ConfigViewModel, onBack: () -> Unit, onContinue: ()
     }
 }
 
-// Campos reales con la misma validación que el servidor; el error sale debajo del campo
+// Misma validación que el servidor; el error sale debajo del campo
 @Composable
 fun ColumnScope.SeniorDataFields(config: ConfigViewModel) {
     val state by config.state.collectAsState()

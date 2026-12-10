@@ -32,7 +32,7 @@ class NotesViewModel(private val repository: GuardianRepository) : ViewModel() {
 
     // Le pide al asistente la herramienta note_list (la misma ruta que usa el chat) y separa la lista.
     fun load() {
-        if (loadJob?.isActive == true) return // ya se está cargando
+        if (loadJob?.isActive == true) return
         _state.update { it.copy(loading = true, message = null) }
         loadJob = viewModelScope.launch {
             val reply = repository.sendMessage("Muéstrame mis notas")

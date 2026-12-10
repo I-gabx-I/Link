@@ -4,7 +4,7 @@ import android.content.Context
 
 enum class DocumentAccessMode { FOLDER, ALL_FILES }
 
-// Preferencias de "Configuración → Documentos". Mismo patrón que ConnectionStore.
+// Preferencias de "Configuración → Documentos".
 class DocumentsStore(context: Context) {
     private val prefs = context.getSharedPreferences("guardian_documents", Context.MODE_PRIVATE)
 
