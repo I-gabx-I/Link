@@ -1,6 +1,6 @@
 import logging
 
-from fastapi import Depends, FastAPI, Path, Request, UploadFile, File, Form
+from fastapi import Depends, FastAPI, HTTPException, Path, Request, UploadFile, File, Form
 from pydantic import BaseModel
 from dotenv import load_dotenv
 from auth import verify_token
@@ -83,7 +83,8 @@ def health_check():
 @app.post("/webhook/telegram")
 async def telegram_webhook(request: Request):
     data = await request.json()
-    await handle_update(data)
+    if not await handle_update(data):
+        raise HTTPException(status_code=503, detail="Telegram is not configured")
     return {"ok": True}
 
 

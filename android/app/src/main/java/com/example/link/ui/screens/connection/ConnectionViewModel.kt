@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.link.data.ConnectionStore
 import com.example.link.data.GuardianRepository
+import java.net.URI
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,16 +30,24 @@ class ConnectionViewModel(
 
     fun saveAndCheck() {
         val current = _state.value
+        if (current.checking) return
+        val address = current.baseUrl.trim().trimEnd('/')
+        val uri = runCatching { URI(address) }.getOrNull()
+        if (uri?.scheme?.lowercase() !in listOf("https", "http") || uri?.host == null ||
+            uri.rawUserInfo != null || uri.rawQuery != null || uri.rawFragment != null
+        ) {
+            _state.update { it.copy(saved = false, status = "Escribe la dirección completa del backend, por ejemplo, el enlace HTTPS de Cloudflare.") }
+            return
+        }
         _state.update { it.copy(checking = true, status = null) }
         viewModelScope.launch {
-            val reachable = repository.checkHealth(current.baseUrl)
-            if (reachable) store.baseUrl = current.baseUrl
+            val error = repository.checkAccess(address)
+            if (error == null) store.baseUrl = address
             _state.update {
                 it.copy(
                     checking = false,
-                    saved = reachable,
-                    status = if (reachable) "Conexión lista. El backend responde."
-                    else "No pude llegar al backend. Revisa la dirección y que esté encendido."
+                    saved = error == null,
+                    status = error ?: "Conexión lista. Se comprobó el acceso al asistente."
                 )
             }
         }

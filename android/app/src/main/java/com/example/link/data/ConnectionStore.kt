@@ -24,11 +24,17 @@ class ConnectionStore(context: Context) {
         get() = prefs.getBoolean(KEY_PERSONAL_MODE, false)
         set(value) = prefs.edit().putBoolean(KEY_PERSONAL_MODE, value).apply()
 
+    // Última pausa conocida: sin conexión, el asistente la respeta igual
+    var assistantPaused: Boolean
+        get() = prefs.getBoolean(KEY_ASSISTANT_PAUSED, false)
+        set(value) = prefs.edit().putBoolean(KEY_ASSISTANT_PAUSED, value).apply()
+
     companion object {
         private const val KEY_INSTALL_ID = "install_id"
         private const val KEY_SETUP_COMPLETED = "setup_completed"
         private const val KEY_BASE_URL = "base_url"
         private const val KEY_PERSONAL_MODE = "personal_mode"
+        private const val KEY_ASSISTANT_PAUSED = "assistant_paused"
         const val DEFAULT_BASE_URL = "http://127.0.0.1:8000"
     }
 }

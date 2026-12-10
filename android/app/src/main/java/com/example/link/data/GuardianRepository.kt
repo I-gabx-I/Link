@@ -25,6 +25,8 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -35,6 +37,7 @@ class GuardianRepository(
 
     private val client = HttpClient(OkHttp) {
         expectSuccess = true
+        followRedirects = false
         install(ContentNegotiation) {
             json(Json {
                 ignoreUnknownKeys = true
@@ -51,12 +54,54 @@ class GuardianRepository(
 
     suspend fun checkHealth(baseUrl: String): Boolean =
         try {
-            client.get("${baseUrl.trimEnd('/')}/")
-            true
+            client.get("${baseUrl.trimEnd('/')}/") {
+                timeout { requestTimeoutMillis = 15_000 }
+            }.body<GatewayStatus>().status == "gateway alive"
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             false
+        }
+
+    // Comprueba con la sesión actual que la dirección sea un Gateway que acepta el acceso.
+    // Devuelve null si respondió bien, o el motivo. Aquí un 401 no cierra la sesión.
+    suspend fun checkAccess(baseUrl: String): String? {
+        // Primero sin credenciales: el token solo se envía a algo que responde como el Gateway
+        if (!checkHealth(baseUrl)) {
+            return "No pude llegar al Gateway de GUARDIAN. Revisa el enlace y que el backend esté encendido."
+        }
+        if (!auth.isSignedIn) return "Inicia sesión para comprobar y guardar la dirección."
+
+        suspend fun ask(forceRefresh: Boolean) {
+            val token = auth.idToken(forceRefresh)
+            client.get("${baseUrl.trimEnd('/')}/app/config") {
+                bearerAuth(token)
+                parameter("install_id", store.installId)
+                timeout { requestTimeoutMillis = 15_000 }
+            }
+        }
+        return try {
+            try {
+                ask(forceRefresh = false)
+            } catch (e: ClientRequestException) {
+                if (e.response.status != HttpStatusCode.Unauthorized) throw e
+                ask(forceRefresh = true)
+            }
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ResponseException) {
+            if (e.response.status == HttpStatusCode.Unauthorized) "El servidor no aceptó tu sesión."
+            else "El Gateway responde, pero no pude comprobar el acceso (${e.response.status.value})."
+        } catch (e: Exception) {
+            "No pude comprobar el acceso. Revisa la conexión."
+        }
+    }
+
+    // null si no se pudo consultar a tiempo
+    suspend fun isPaused(): Boolean? =
+        withTimeoutOrNull(3_000) {
+            (getConfig() as? ConfigResult.Success)?.let { it.config.profile.assistantPaused == true }
         }
 
     suspend fun sendMessage(message: String): AssistantReply =
@@ -259,3 +304,6 @@ class GuardianRepository(
             AssistantReply(ReplyType.ERROR, "No pude conectar con el asistente. Revisa la conexión.", connectionError = true)
         }
 }
+
+@Serializable
+private data class GatewayStatus(val status: String)

@@ -19,8 +19,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
+import com.example.link.GuardianApplication
 import com.example.link.data.AssistantReply
 import com.example.link.data.ReplyType
 import com.example.link.ui.components.LinkCard
@@ -103,6 +105,7 @@ fun ReplyCard(
     onPickSuggestion: ((String) -> Unit)? = null
 ) {
     val uriHandler = LocalUriHandler.current
+    val returnShortcut = (LocalContext.current.applicationContext as GuardianApplication).returnShortcut
     val (label, color) = when (reply.type) {
         ReplyType.CONFIRMATION -> "ANTES DE CONTINUAR" to LinkBlue
         ReplyType.RESULT -> "LISTO" to LinkSuccess
@@ -141,7 +144,9 @@ fun ReplyCard(
             }
             reply.actionUrl?.let { url ->
                 Spacer(Modifier.height(16.dp))
-                PrimaryButton("Abrir", onClick = { runCatching { uriHandler.openUri(url) } })
+                PrimaryButton("Abrir", onClick = {
+                    runCatching { returnShortcut.launchExternal { uriHandler.openUri(url) } }
+                })
             }
             // Mientras el teléfono trabaja ("Buscando el documento…") todavía no hay nada que leer
             if (reply.type != ReplyType.DEVICE_ACTION) {

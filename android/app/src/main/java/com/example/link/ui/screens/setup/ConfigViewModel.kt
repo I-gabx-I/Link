@@ -81,7 +81,7 @@ class ConfigViewModel(
     private val store: ConnectionStore,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(ConfigUiState(forSelf = store.personalMode))
+    private val _state = MutableStateFlow(ConfigUiState(forSelf = store.personalMode, paused = store.assistantPaused))
     val state: StateFlow<ConfigUiState> = _state.asStateFlow()
 
     private var pauseRefresh: Job? = null
@@ -110,6 +110,7 @@ class ConfigViewModel(
         store.setupCompleted = config.profile.setupCompleted
         val personal = config.profile.usageMode == USAGE_PERSONAL
         store.personalMode = personal
+        store.assistantPaused = config.profile.assistantPaused == true
         _state.update {
             it.copy(
                 phase = ConfigPhase.Ready,
@@ -138,6 +139,7 @@ class ConfigViewModel(
         pauseRefresh = viewModelScope.launch {
             val result = repository.getConfig()
             if (result is ConfigResult.Success) {
+                store.assistantPaused = result.config.profile.assistantPaused == true
                 _state.update {
                     it.copy(
                         paused = result.config.profile.assistantPaused == true,
@@ -155,8 +157,10 @@ class ConfigViewModel(
         _state.update { it.copy(pauseSaving = true, pauseError = null) }
         viewModelScope.launch {
             when (val result = repository.setPaused(paused)) {
-                is ConfigResult.Success -> _state.update {
-                    it.copy(pauseSaving = false, paused = result.config.profile.assistantPaused == true)
+                is ConfigResult.Success -> {
+                    val isPaused = result.config.profile.assistantPaused == true
+                    store.assistantPaused = isPaused
+                    _state.update { it.copy(pauseSaving = false, paused = isPaused) }
                 }
                 is ConfigResult.Invalid -> _state.update { it.copy(pauseSaving = false, pauseError = result.message) }
                 is ConfigResult.Failure -> _state.update {

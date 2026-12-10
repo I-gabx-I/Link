@@ -6,6 +6,8 @@ import com.example.link.data.AssistantReply
 import com.example.link.data.GuardianRepository
 import com.example.link.data.ReplyType
 import com.example.link.device.DeviceActions
+import com.example.link.ui.screens.games.GameDestination
+import com.example.link.ui.screens.games.requestedGame
 import com.example.link.voice.SpeechEngine
 import com.example.link.voice.SpeechError
 import com.example.link.voice.SpeechListener
@@ -13,6 +15,8 @@ import com.example.link.voice.TextSpeaker
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -34,10 +38,13 @@ class AssistantViewModel(
     private val deviceActions: DeviceActions,
     private val speech: SpeechEngine,
     private val speaker: TextSpeaker,
+    private val isPaused: suspend () -> Boolean,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(AssistantUiState())
     val state: StateFlow<AssistantUiState> = _state.asStateFlow()
+    private val gameEvents = Channel<GameDestination>(Channel.BUFFERED)
+    internal val gameRequests = gameEvents.receiveAsFlow()
 
     // En el flujo de voz las respuestas se leen en voz alta solas
     private var speakReplies = false
@@ -130,6 +137,8 @@ class AssistantViewModel(
 
     private fun submit(message: String, clearInput: Boolean = false) {
         if (_state.value.sending) return
+        val game = requestedGame(message)
+        val previousRequest = _state.value.lastRequest
         _state.update {
             it.copy(
                 sending = true,
@@ -138,6 +147,13 @@ class AssistantViewModel(
             )
         }
         viewModelScope.launch {
+            // En pausa no se abre el juego: el mensaje sigue al servidor, que responde que está en pausa
+            if (game != null && !isPaused()) {
+                _state.update { it.copy(sending = false, lastRequest = previousRequest) }
+                speaker.stop()
+                gameEvents.send(game)
+                return@launch
+            }
             var reply = repository.sendMessage(message)
             if (reply.type == ReplyType.DEVICE_ACTION) {
                 // Se muestra el aviso ("Buscando el documento…") mientras el teléfono trabaja

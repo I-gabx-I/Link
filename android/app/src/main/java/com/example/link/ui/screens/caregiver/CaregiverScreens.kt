@@ -219,6 +219,7 @@ fun SettingsScreen(
     onSeniorMode: () -> Unit,
     onConnection: () -> Unit,
     onDocuments: () -> Unit,
+    onReturnShortcut: () -> Unit,
     onLogout: () -> Unit
 ) {
     val content: @Composable ColumnScope.() -> Unit = {
@@ -265,9 +266,11 @@ fun SettingsScreen(
         SettingRow(LinkIconType.Lock, "Documentos", "Permite que la IA lea tus PDF", onDocuments)
         Spacer(Modifier.height(10.dp))
         SettingRow(LinkIconType.Person, "Cerrar sesión", null, onLogout)
+        Spacer(Modifier.height(24.dp))
+        Text("EXPERIENCIA", color = LinkMuted, style = MaterialTheme.typography.labelMedium)
+        Spacer(Modifier.height(10.dp))
+        SettingRow(LinkIconType.Apps, "Volver a GUARDIAN", "Acceso rápido al abrir otra aplicación", onReturnShortcut)
         if (!personal) {
-            Spacer(Modifier.height(24.dp))
-            Text("EXPERIENCIA", color = LinkMuted, style = MaterialTheme.typography.labelMedium)
             Spacer(Modifier.height(10.dp))
             LinkCard {
                 Text("Modo adulto mayor", style = MaterialTheme.typography.titleMedium)

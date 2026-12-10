@@ -8,6 +8,11 @@ import com.example.link.navigation.LinkApp
 import com.example.link.ui.theme.LinkTheme
 
 class MainActivity : ComponentActivity() {
+    override fun onResume() {
+        super.onResume()
+        (application as GuardianApplication).returnShortcut.clear()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

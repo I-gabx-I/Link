@@ -9,9 +9,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.example.link.GuardianApplication
 import com.example.link.ui.screens.assistant.AssistantScreen
 import com.example.link.ui.screens.assistant.AssistantViewModel
@@ -20,6 +22,7 @@ import com.example.link.voice.AndroidTextSpeaker
 import com.example.link.ui.screens.caregiver.ActivityViewModel
 import com.example.link.ui.screens.caregiver.DashboardScreen
 import com.example.link.ui.screens.caregiver.PauseAssistantScreen
+import com.example.link.ui.screens.caregiver.ReturnShortcutScreen
 import com.example.link.ui.screens.caregiver.SettingsScreen
 import com.example.link.ui.screens.connection.ConnectionScreen
 import com.example.link.ui.screens.connection.ConnectionViewModel
@@ -28,6 +31,8 @@ import com.example.link.ui.screens.contacts.AllContactsViewModel
 import com.example.link.ui.screens.contacts.ContactsViewModel
 import com.example.link.ui.screens.documents.DocumentsScreen
 import com.example.link.ui.screens.documents.DocumentsViewModel
+import com.example.link.ui.screens.games.GamesScreen
+import com.example.link.ui.screens.games.GameDestination
 import com.example.link.ui.screens.login.LoginScreen
 import com.example.link.ui.screens.notes.NotesScreen
 import com.example.link.ui.screens.notes.NotesViewModel
@@ -71,8 +76,10 @@ private object Routes {
     // Se llega desde un error de conexión; {retry} = "config" reintenta la carga al guardar, "none" solo vuelve
     const val ConnectionCheck = "connection/check/{retry}"
     const val Documents = "caregiver/settings/documents"
+    const val ReturnShortcut = "caregiver/settings/return"
     const val Assistant = "senior/assistant"
     const val Notes = "senior/notes"
+    const val Games = "senior/games/{game}"
     const val SeniorHome = "senior/home"
     const val AllContacts = "contacts/all"
     const val Listening = "senior/listening"
@@ -98,6 +105,7 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
         contacts.reset()
         app.connectionStore.setupCompleted = false
         app.connectionStore.personalMode = false
+        app.connectionStore.assistantPaused = false
         navController.navigate(Routes.Login) {
             popUpTo(navController.graph.id) { inclusive = true }
         }
@@ -242,6 +250,7 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
                 onSeniorMode = { navController.navigateSingle(Routes.SeniorHome) },
                 onConnection = { navController.navigate(Routes.Connection) },
                 onDocuments = { navController.navigate(Routes.Documents) },
+                onReturnShortcut = { navController.navigate(Routes.ReturnShortcut) },
                 onLogout = { logout() }
             )
         }
@@ -271,6 +280,9 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
         composable(Routes.Documents) {
             val documentsViewModel: DocumentsViewModel = viewModel { DocumentsViewModel(app.documentsStore) }
             DocumentsScreen(viewModel = documentsViewModel, onBack = { navController.popBackStack() })
+        }
+        composable(Routes.ReturnShortcut) {
+            ReturnShortcutScreen(app.returnShortcut, onBack = { navController.popBackStack() })
         }
         composable(Routes.Pause) {
             PauseAssistantScreen(
@@ -335,11 +347,18 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
                     else navController.returnTo(Routes.Dashboard)
                 },
                 paused = configState.paused,
-                pausedHint = if (configState.forSelf) "Puedes reactivarlo en Ajustes." else "Tu cuidador puede reactivarlo."
+                pausedHint = if (configState.forSelf) "Puedes reactivarlo en Ajustes." else "Tu cuidador puede reactivarlo.",
+                onGames = { navController.openGame(GameDestination.CATALOG) }
             )
+        }
+        composable(Routes.Games, arguments = listOf(navArgument("game") { type = NavType.StringType })) { entry ->
+            val requested = entry.arguments?.getString("game")
+            val game = GameDestination.entries.firstOrNull { it.id == requested } ?: GameDestination.CATALOG
+            GamesScreen(game, onHome = { navController.returnTo(Routes.SeniorHome) })
         }
         composable(Routes.Assistant) {
             val assistantViewModel: AssistantViewModel = viewModel { newAssistantViewModel(app) }
+            ObserveGameRequests(assistantViewModel, navController)
             AssistantScreen(
                 viewModel = assistantViewModel,
                 onBack = { navController.popBackStack() },
@@ -356,6 +375,7 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
         }
         composable(Routes.Listening) {
             val assistantViewModel: AssistantViewModel = viewModel { newAssistantViewModel(app) }
+            ObserveGameRequests(assistantViewModel, navController)
             ListeningScreen(
                 viewModel = assistantViewModel,
                 onBack = { navController.popBackStack() },
@@ -384,12 +404,23 @@ private fun newImportViewModel(app: GuardianApplication, config: ConfigViewModel
         contacts.load()
     }
 
+@Composable
+private fun ObserveGameRequests(viewModel: AssistantViewModel, navController: NavHostController) {
+    LaunchedEffect(viewModel, navController) {
+        viewModel.gameRequests.collect { game -> navController.openGame(game) }
+    }
+}
+
+private fun NavHostController.openGame(game: GameDestination) = navigateSingle("senior/games/${game.id}")
+
+
 // Cada pantalla de asistente (escrita o de voz) tiene su propio motor de voz, que se libera al salir
 private fun newAssistantViewModel(app: GuardianApplication) = AssistantViewModel(
     repository = app.repository,
     deviceActions = app.deviceActions,
     speech = AndroidSpeechEngine(app),
     speaker = AndroidTextSpeaker(app),
+    isPaused = { app.repository.isPaused() ?: app.connectionStore.assistantPaused },
 )
 
 private fun NavHostController.navigateSingle(route: String) {

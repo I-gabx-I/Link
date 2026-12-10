@@ -15,14 +15,17 @@ val GuardianBorder = Color(0xFFE5D5CD)
 val GuardianSuccess = Color(0xFF3F7259)
 val GuardianSuccessSoft = Color(0xFFE6F2EA)
 val GuardianDanger = Color(0xFFB3261E)
+val GuardianDangerSoft = Color(0xFFFFE9E6)
 
 // Nombres con los que las pantallas usan la paleta
 val LinkBlue = GuardianAction
 val LinkBlueSoft = GuardianPrimarySoft
 val LinkBackground = GuardianBackground
+val LinkSurface = GuardianSurface
 val LinkInk = GuardianTextPrimary
 val LinkMuted = GuardianTextSecondary
 val LinkBorder = GuardianBorder
 val LinkSuccess = GuardianSuccess
 val LinkSuccessSoft = GuardianSuccessSoft
+val LinkDangerSoft = GuardianDangerSoft
 val LinkWave = GuardianAccent

@@ -84,7 +84,8 @@ fun SeniorHomeScreen(
     onAccess: () -> Unit,
     paused: Boolean,
     pausedHint: String,
-    exampleContact: String? // primer contacto importante
+    exampleContact: String?, // primer contacto importante
+    onGames: () -> Unit
 ) {
     Column(
         Modifier.fillMaxSize().background(LinkBackground).statusBarsPadding().navigationBarsPadding()
@@ -119,6 +120,8 @@ fun SeniorHomeScreen(
             }
             Spacer(Modifier.height(28.dp))
             PrimaryButton("HABLAR", onListen, Modifier.height(66.dp), enabled = !paused, leadingIcon = LinkIconType.Microphone)
+            Spacer(Modifier.height(12.dp))
+            SecondaryButton("Juegos", onGames, Modifier.height(60.dp))
             Spacer(Modifier.height(12.dp))
             SecondaryButton("Escribir una solicitud", onWrite, Modifier.height(60.dp))
             Spacer(Modifier.height(12.dp))
