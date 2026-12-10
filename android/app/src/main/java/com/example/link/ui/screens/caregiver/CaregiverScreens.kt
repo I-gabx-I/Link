@@ -42,6 +42,7 @@ import com.example.link.ui.components.LinkCard
 import com.example.link.ui.components.LinkIcon
 import com.example.link.ui.components.LinkIconType
 import com.example.link.ui.components.LinkLogo
+import com.example.link.ui.components.LinkTopBar
 import com.example.link.ui.components.PrimaryButton
 import com.example.link.ui.components.SecondaryButton
 import com.example.link.ui.components.SectionDivider
@@ -144,6 +145,9 @@ private fun MetricCard(
 @Composable
 fun SettingsScreen(
     seniorName: String,
+    personal: Boolean,
+    onBack: () -> Unit,
+    onUsageMode: () -> Unit,
     onDashboard: () -> Unit,
     onPause: () -> Unit,
     onContacts: () -> Unit,
@@ -155,22 +159,30 @@ fun SettingsScreen(
     onDocuments: () -> Unit,
     onLogout: () -> Unit
 ) {
-    CaregiverPage(
-        current = "settings",
-        onDashboard = onDashboard,
-        onSettings = {},
-        onPause = onPause
-    ) {
-        Text("PANEL DEL CUIDADOR", color = LinkBlue, style = MaterialTheme.typography.labelMedium)
-        Spacer(Modifier.height(7.dp))
-        Text("Configuración", style = MaterialTheme.typography.headlineMedium)
-        Text("Ajustes para acompañar a $seniorName", color = LinkMuted, style = MaterialTheme.typography.bodyMedium)
+    val content: @Composable ColumnScope.() -> Unit = {
+        if (!personal) {
+            Text("PANEL DEL CUIDADOR", color = LinkBlue, style = MaterialTheme.typography.labelMedium)
+            Spacer(Modifier.height(7.dp))
+        }
+        Text(if (personal) "Ajustes" else "Configuración", style = MaterialTheme.typography.headlineMedium)
+        Text(
+            if (personal) "Ajusta Guardian a tu manera" else "Ajustes para acompañar a $seniorName",
+            color = LinkMuted,
+            style = MaterialTheme.typography.bodyMedium
+        )
         Spacer(Modifier.height(24.dp))
         Text("USO DIARIO", color = LinkMuted, style = MaterialTheme.typography.labelMedium)
         Spacer(Modifier.height(10.dp))
-        SettingRow(LinkIconType.Person, "Contactos importantes", "Personas de confianza", onContacts)
+        SettingRow(LinkIconType.Person, "Contactos importantes", if (personal) "Tus personas de confianza" else "Personas de confianza", onContacts)
         Spacer(Modifier.height(10.dp))
-        SettingRow(LinkIconType.Person, "Datos del adulto mayor", "Nombre y cómo llamarlo", onSeniorData)
+        SettingRow(
+            LinkIconType.Person,
+            if (personal) "Tus datos" else "Datos del adulto mayor",
+            if (personal) "Tu nombre y cómo llamarte" else "Nombre y cómo llamarlo",
+            onSeniorData
+        )
+        Spacer(Modifier.height(10.dp))
+        SettingRow(LinkIconType.Person, "¿Quién usa Guardian?", if (personal) "Yo" else "Un familiar", onUsageMode)
         Spacer(Modifier.height(10.dp))
         SettingRow(LinkIconType.Apps, "Aplicaciones", "Herramientas disponibles", onApps)
         Spacer(Modifier.height(10.dp))
@@ -181,18 +193,40 @@ fun SettingsScreen(
         SettingRow(LinkIconType.Lock, "Documentos", "Permite que la IA lea tus PDF", onDocuments)
         Spacer(Modifier.height(10.dp))
         SettingRow(LinkIconType.Person, "Cerrar sesión", null, onLogout)
-        Spacer(Modifier.height(24.dp))
-        Text("EXPERIENCIA", color = LinkMuted, style = MaterialTheme.typography.labelMedium)
-        Spacer(Modifier.height(10.dp))
-        LinkCard {
-            Text("Modo adulto mayor", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(4.dp))
-            Text("Vista sencilla que $seniorName usará a diario.", color = LinkMuted, style = MaterialTheme.typography.bodyMedium)
-            Spacer(Modifier.height(14.dp))
-            PrimaryButton("Abrir modo adulto mayor", onSeniorMode)
+        if (!personal) {
+            Spacer(Modifier.height(24.dp))
+            Text("EXPERIENCIA", color = LinkMuted, style = MaterialTheme.typography.labelMedium)
+            Spacer(Modifier.height(10.dp))
+            LinkCard {
+                Text("Modo adulto mayor", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(4.dp))
+                Text("Vista sencilla que $seniorName usará a diario.", color = LinkMuted, style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(14.dp))
+                PrimaryButton("Abrir modo adulto mayor", onSeniorMode)
+            }
         }
         Spacer(Modifier.height(18.dp))
         Text("Los cambios se pueden hacer en cualquier momento.", color = LinkMuted, style = MaterialTheme.typography.bodyMedium)
+    }
+    if (personal) {
+        Column(
+            Modifier.fillMaxSize().background(LinkBackground).statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp)
+        ) {
+            LinkTopBar(onBack = onBack)
+            Spacer(Modifier.height(19.dp))
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                content = content
+            )
+        }
+    } else {
+        CaregiverPage(
+            current = "settings",
+            onDashboard = onDashboard,
+            onSettings = {},
+            onPause = onPause,
+            content = content
+        )
     }
 }
 

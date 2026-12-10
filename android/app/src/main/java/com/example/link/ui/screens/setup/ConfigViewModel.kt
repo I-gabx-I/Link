@@ -9,6 +9,8 @@ import com.example.link.data.GuardianRepository
 import com.example.link.data.ProfileConfig
 import com.example.link.data.ServiceConfig
 import com.example.link.data.ServiceUpdate
+import com.example.link.data.USAGE_CAREGIVER
+import com.example.link.data.USAGE_PERSONAL
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,7 +40,7 @@ data class ConfigUiState(
 ) {
     // Los mismos errores que valida el servidor, para mostrarlos debajo del campo
     val seniorNameError: String? get() = serverErrors["senior_name"] ?: validateSeniorName(seniorName)
-    val preferredNameError: String? get() = serverErrors["preferred_name"] ?: validatePreferredName(preferredName)
+    val preferredNameError: String? get() = serverErrors["preferred_name"] ?: validatePreferredName(preferredName, forSelf)
     val dataHasErrors: Boolean get() = seniorNameError != null || preferredNameError != null
 
     // Cómo se le llama en los textos: el nombre preferido, o el completo si no hay
@@ -58,12 +60,12 @@ fun validateSeniorName(value: String): String? {
 }
 
 // Es opcional: vacío significa "usar el nombre completo". Solo espacios no vale.
-fun validatePreferredName(value: String): String? {
+fun validatePreferredName(value: String, forSelf: Boolean = false): String? {
     if (value.isEmpty()) return null
     val v = collapse(value)
     return when {
-        v.isEmpty() -> "Escribe cómo quieres que lo llamen, o deja el campo vacío."
-        v.length > 30 -> "El nombre con el que lo llamarán no puede pasar de 30 caracteres."
+        v.isEmpty() -> "Escribe cómo quieres que ${if (forSelf) "te" else "lo"} llamen, o deja el campo vacío."
+        v.length > 30 -> "El nombre con el que ${if (forSelf) "te" else "lo"} llamarán no puede pasar de 30 caracteres."
         else -> null
     }
 }
@@ -75,7 +77,7 @@ class ConfigViewModel(
     private val store: ConnectionStore,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(ConfigUiState())
+    private val _state = MutableStateFlow(ConfigUiState(forSelf = store.personalMode))
     val state: StateFlow<ConfigUiState> = _state.asStateFlow()
 
     // Al cerrar sesión no puede quedar nada de la cuenta anterior, ni llegar respuestas pendientes
@@ -100,11 +102,14 @@ class ConfigViewModel(
 
     private fun applyServerConfig(config: CaregiverConfig, keepMessages: Boolean = false) {
         store.setupCompleted = config.profile.setupCompleted
+        val personal = config.profile.usageMode == USAGE_PERSONAL
+        store.personalMode = personal
         _state.update {
             it.copy(
                 phase = ConfigPhase.Ready,
                 loadError = null,
                 connectionError = false,
+                forSelf = personal,
                 seniorName = config.profile.seniorName,
                 preferredName = config.profile.preferredName,
                 setupCompleted = config.profile.setupCompleted,
@@ -151,7 +156,12 @@ class ConfigViewModel(
      * Éxito: [onSaved]. Rechazo del servidor (422): se muestran los errores y se avisa a qué pantalla volver.
      * Sin conexión: queda el mensaje y todo lo escrito sigue ahí.
      */
-    fun save(completeSetup: Boolean, onSaved: () -> Unit, onInvalid: (ConfigErrorTarget) -> Unit = {}) {
+    fun save(
+        completeSetup: Boolean,
+        onSaved: () -> Unit,
+        onInvalid: (ConfigErrorTarget) -> Unit = {},
+        forSelf: Boolean = _state.value.forSelf,
+    ) {
         val s = _state.value
         if (s.saving) return
         if (s.dataHasErrors) {
@@ -163,6 +173,7 @@ class ConfigViewModel(
             seniorName = collapse(s.seniorName),
             preferredName = collapse(s.preferredName),
             setupCompleted = s.setupCompleted || completeSetup,
+            usageMode = if (forSelf) USAGE_PERSONAL else USAGE_CAREGIVER,
         )
         val services = s.services.map { ServiceUpdate(it.id, it.enabled, it.mode) }
         viewModelScope.launch {

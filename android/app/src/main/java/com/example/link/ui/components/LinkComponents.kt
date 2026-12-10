@@ -272,13 +272,14 @@ fun SetupScaffold(
     continueEnabled: Boolean = true,
     onContinue: () -> Unit,
     onBack: (() -> Unit)? = null,
+    roleLabel: String? = "Cuidador",
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxSize().background(LinkBackground).statusBarsPadding().navigationBarsPadding()
             .padding(horizontal = 22.dp, vertical = 14.dp)
     ) {
-        LinkTopBar(roleLabel = "Cuidador")
+        LinkTopBar(roleLabel = roleLabel)
         Spacer(Modifier.height(20.dp))
         Text("CONFIGURACIÓN · PASO $step DE 6", color = LinkBlue, style = MaterialTheme.typography.labelMedium)
         Spacer(Modifier.height(8.dp))

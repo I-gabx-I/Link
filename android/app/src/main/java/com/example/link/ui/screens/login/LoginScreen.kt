@@ -52,11 +52,11 @@ fun LoginScreen(viewModel: LoginViewModel, onLoggedIn: () -> Unit, onCheckConnec
                 .verticalScroll(rememberScrollState())
         ) {
             Spacer(Modifier.height(24.dp))
-            LinkLogo(Modifier.fillMaxWidth(), "Cuidador")
+            LinkLogo(Modifier.fillMaxWidth(), "Tu asistente")
             Spacer(Modifier.height(28.dp))
             Text("Bienvenido", style = MaterialTheme.typography.headlineMedium)
             Text(
-                "Inicia sesión para configurar y acompañar a tu familiar.",
+                "Inicia sesión para usar y configurar Guardian.",
                 color = LinkMuted,
                 style = MaterialTheme.typography.bodyMedium
             )

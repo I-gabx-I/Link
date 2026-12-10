@@ -19,10 +19,16 @@ class ConnectionStore(context: Context) {
         get() = prefs.getBoolean(KEY_SETUP_COMPLETED, false)
         set(value) = prefs.edit().putBoolean(KEY_SETUP_COMPLETED, value).apply()
 
+    // Copia local de "usage_mode": sin conexión decide si se abre la pantalla de uso o el panel
+    var personalMode: Boolean
+        get() = prefs.getBoolean(KEY_PERSONAL_MODE, false)
+        set(value) = prefs.edit().putBoolean(KEY_PERSONAL_MODE, value).apply()
+
     companion object {
         private const val KEY_INSTALL_ID = "install_id"
         private const val KEY_SETUP_COMPLETED = "setup_completed"
         private const val KEY_BASE_URL = "base_url"
+        private const val KEY_PERSONAL_MODE = "personal_mode"
         const val DEFAULT_BASE_URL = "http://127.0.0.1:8000"
     }
 }

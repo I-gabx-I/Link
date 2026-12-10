@@ -9,6 +9,24 @@ from policy_engine.policy import db, RISK_LEVELS, get_or_create_permissions
 from policy_engine.services import SERVICES, SERVICES_BY_ID, HIDDEN_TOOLS
 
 VALID_MODES = ("auto", "confirm")
+USAGE_MODES = ("personal", "caregiver")
+DEFAULT_USAGE_MODE = "caregiver"
+
+
+def _usage_mode(data: dict) -> str:
+    mode = data.get("usage_mode")
+    return mode if mode in USAGE_MODES else DEFAULT_USAGE_MODE
+
+
+def get_usage_mode(internal_user_id: str) -> str:
+    user = db.collection("users").document(internal_user_id).get()
+    return _usage_mode(user.to_dict() if user.exists else {})
+
+
+def _reason(service: dict, usage_mode: str) -> str:
+    if usage_mode == "personal":
+        return service.get("motivo_personal", service["motivo"])
+    return service["motivo"]
 
 
 def _is_locked(service: dict) -> bool:
@@ -32,11 +50,13 @@ def get_config(internal_user_id: str) -> dict:
     user = db.collection("users").document(internal_user_id).get()
     data = user.to_dict() if user.exists else {}
     permissions = get_or_create_permissions(internal_user_id)
+    usage_mode = _usage_mode(data)
     return {
         "profile": {
             "senior_name": data.get("senior_name", ""),
             "preferred_name": data.get("preferred_name", ""),
             "setup_completed": bool(data.get("setup_completed", False)),
+            "usage_mode": usage_mode,
         },
         "services": [
             {
@@ -44,7 +64,7 @@ def get_config(internal_user_id: str) -> dict:
                 "nombre": s["nombre"],
                 "descripcion": s["descripcion"],
                 "riesgo_max": s["riesgo_max"],
-                "motivo": s["motivo"] if _is_locked(s) else "",
+                "motivo": _reason(s, usage_mode) if _is_locked(s) else "",
                 **_service_state(s, permissions),
             }
             for s in SERVICES
@@ -74,8 +94,14 @@ def validate(payload: dict) -> tuple[dict, dict]:
 
     profile = payload.get("profile")
     if not isinstance(profile, dict):
-        errors["profile"] = "Faltan los datos de tu familiar."
+        errors["profile"] = "Faltan los datos del perfil."
         profile = {}
+
+    usage_mode = profile.get("usage_mode")
+    if usage_mode is not None and usage_mode not in USAGE_MODES:
+        errors["usage_mode"] = "El modo de uso debe ser «personal» o «caregiver»."
+        usage_mode = None
+    personal = usage_mode == "personal"
 
     senior = _validate_name(profile.get("senior_name"), "senior_name", 2, 60, errors, "Escribe el nombre completo.", "El nombre completo")
     raw_preferred = profile.get("preferred_name")
@@ -83,12 +109,21 @@ def validate(payload: dict) -> tuple[dict, dict]:
         # Si no viene, se usa el nombre completo (recortado al máximo permitido)
         preferred = senior[:30].rstrip() if senior else None
     else:
-        preferred = _validate_name(raw_preferred, "preferred_name", 1, 30, errors, "Escribe cómo quieres que lo llamen.", "El nombre con el que lo llamarán")
+        preferred = _validate_name(
+            raw_preferred, "preferred_name", 1, 30, errors,
+            "Escribe cómo quieres que te llamen." if personal else "Escribe cómo quieres que lo llamen.",
+            "El nombre con el que te llamarán" if personal else "El nombre con el que lo llamarán",
+        )
     setup_completed = profile.get("setup_completed")
     if setup_completed is not None and not isinstance(setup_completed, bool):
         errors["setup_completed"] = "El estado de la configuración debe ser verdadero o falso."
         setup_completed = None
-    clean["profile"] = {"senior_name": senior, "preferred_name": preferred, "setup_completed": setup_completed}
+    clean["profile"] = {
+        "senior_name": senior,
+        "preferred_name": preferred,
+        "setup_completed": setup_completed,
+        "usage_mode": usage_mode,  # None = no cambiar el guardado
+    }
 
     services = payload.get("services")
     if not isinstance(services, list):
@@ -120,7 +155,7 @@ def validate(payload: dict) -> tuple[dict, dict]:
             # Piso del sistema: no se afloja. Se corrige y se informa, no es un error.
             mode = "confirm"
             clean["avisos"].append(
-                f"{service['nombre']} siempre pide confirmación {service['motivo']}. "
+                f"{service['nombre']} siempre pide confirmación {_reason(service, usage_mode or DEFAULT_USAGE_MODE)}. "
                 "Lo dejé en «Pedir confirmación»."
             )
         clean["services"].append({"id": sid, "enabled": enabled, "mode": mode})
@@ -132,7 +167,7 @@ def _diff(before: dict, after: dict) -> dict:
     changes: dict = {}
     profile = {
         k: {"antes": before["profile"][k], "ahora": after["profile"][k]}
-        for k in ("senior_name", "preferred_name", "setup_completed")
+        for k in ("senior_name", "preferred_name", "setup_completed", "usage_mode")
         if before["profile"][k] != after["profile"][k]
     }
     if profile:
@@ -186,6 +221,8 @@ def save_config(internal_user_id: str, clean: dict, source: str = "app") -> dict
     }
     if profile["setup_completed"] is not None:
         user_update["setup_completed"] = profile["setup_completed"]
+    if profile["usage_mode"] is not None:
+        user_update["usage_mode"] = profile["usage_mode"]
     db.collection("users").document(internal_user_id).set(user_update, merge=True)
     db.collection("permissions").document(internal_user_id).set({
         "granted_tools": sorted(granted),

@@ -69,6 +69,7 @@ DEVICE_TOOLS = {
 
 
 BLOCKED_REPLY = "Tu cuidador desactivó este servicio. Si lo necesitas, pídele que lo active."
+PERSONAL_BLOCKED_REPLY = "Desactivaste este servicio en Ajustes. Podés activarlo ahí cuando quieras."
 SATURATED_REPLY = "El asistente está saturado en este momento, intenta de nuevo en unos segundos."
 NOT_UNDERSTOOD_REPLY = "No te entendí bien. ¿Me lo puedes decir de otra forma, una cosa a la vez?"
 EXTRA_ACTIONS_NOTE = "Hice lo primero que pediste; para lo demás, pídemelo de nuevo."
@@ -114,6 +115,12 @@ class DocumentRequest(BaseModel):
     question: str
     filename: str
     file_b64: str
+
+
+def _blocked_reply(internal_user_id: str) -> str:
+    if caregiver_config.get_usage_mode(internal_user_id) == "personal":
+        return PERSONAL_BLOCKED_REPLY
+    return BLOCKED_REPLY
 
 
 @app.exception_handler(Exception)
@@ -291,7 +298,7 @@ async def process(msg: IncomingMessage):
             pending.clear_pending(msg.internal_user_id)
             # El cuidador pudo desactivar el servicio mientras esperaba la confirmación
             if policy_evaluate(pending_action["tool"], msg.internal_user_id)["allowed"] is False:
-                return {"type": "denied", "reply": BLOCKED_REPLY}
+                return {"type": "denied", "reply": _blocked_reply(msg.internal_user_id)}
             if pending_action["tool"] in DEVICE_TOOLS:
                 return _device_action(pending_action["tool"], pending_action["params"])
             return await _execute_tool(pending_action["tool"], pending_action["params"], msg.internal_user_id)
@@ -341,7 +348,7 @@ async def _handle_decision(decision: dict, msg: IncomingMessage) -> dict:
     policy = policy_evaluate(tool, msg.internal_user_id)
     if policy["allowed"] is False:
         if policy["reason"] == "bloqueado_por_cuidador":
-            return {"type": "denied", "reply": BLOCKED_REPLY}
+            return {"type": "denied", "reply": _blocked_reply(msg.internal_user_id)}
         if policy["reason"] == "riesgo_bloqueado":
             return {"type": "denied", "reply": "Esa acción está bloqueada por su nivel de riesgo."}
         return {"type": "denied", "reply": "No encontré una acción para hacer eso todavía."}
@@ -381,7 +388,7 @@ async def contacts_import(req: ContactsImportRequest):
     # Importar contactos es agregar contactos: se valida el mismo permiso que contact_add
     policy = policy_evaluate("contact_add", req.internal_user_id)
     if policy["allowed"] is False:
-        return {"type": "denied", "reply": BLOCKED_REPLY}
+        return {"type": "denied", "reply": _blocked_reply(req.internal_user_id)}
 
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
@@ -413,7 +420,7 @@ async def document(req: DocumentRequest):
     policy = policy_evaluate("document_query", req.internal_user_id)
     # Si el cuidador puso Documentos en "confirmar", la confirmación ya se pidió en el chat
     if policy["allowed"] is False:
-        return {"type": "denied", "reply": BLOCKED_REPLY}
+        return {"type": "denied", "reply": _blocked_reply(req.internal_user_id)}
 
     try:
         # Timeout mayor que el de las demás llamadas: extraer texto de un PDF grande puede tardar
@@ -480,7 +487,7 @@ async def document_match(req: DocumentMatchRequest):
     """Elige entre nombres de PDF (nunca su contenido) el que la persona quiso decir."""
     policy = policy_evaluate("document_query", req.internal_user_id)
     if policy["allowed"] is False:
-        return {"type": "denied", "reply": BLOCKED_REPLY}
+        return {"type": "denied", "reply": _blocked_reply(req.internal_user_id)}
 
     # Se recortan la lista y cada nombre: es entrada de la app y va a un LLM
     names = [n.strip()[:200] for n in req.names if isinstance(n, str) and n.strip()][:MAX_MATCH_NAMES]

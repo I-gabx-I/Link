@@ -82,7 +82,8 @@ fun SeniorHomeScreen(
     onListen: () -> Unit,
     onWrite: () -> Unit,
     onNotes: () -> Unit,
-    onCaregiverMode: () -> Unit
+    accessLabel: String, // "Ajustes" en uso personal, "Cuidador" si la usa un familiar
+    onAccess: () -> Unit
 ) {
     Column(
         Modifier.fillMaxSize().background(LinkBackground).statusBarsPadding().navigationBarsPadding()
@@ -90,8 +91,8 @@ fun SeniorHomeScreen(
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             LinkLogo(Modifier.weight(1f))
-            TextButton(onClick = onCaregiverMode) {
-                Text("Cuidador", color = LinkMuted, fontWeight = FontWeight.SemiBold)
+            TextButton(onClick = onAccess) {
+                Text(accessLabel, color = LinkMuted, fontWeight = FontWeight.SemiBold)
             }
         }
         Column(

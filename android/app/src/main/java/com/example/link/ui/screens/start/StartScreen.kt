@@ -31,7 +31,7 @@ import com.example.link.ui.theme.LinkMuted
 
 /**
  * Pantalla de arranque con sesión iniciada: consulta GET /app/config para decidir a dónde ir.
- * `setup_completed = true` → panel del cuidador; si no → configuración inicial.
+ * `setup_completed = true` → inicio según `usage_mode`; si no → configuración inicial.
  * Sin conexión, usa la copia local de `setup_completed` (si ya se configuró alguna vez) o deja reintentar.
  */
 @Composable

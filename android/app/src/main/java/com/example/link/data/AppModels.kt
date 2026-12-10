@@ -66,6 +66,7 @@ data class ProfileConfig(
     @SerialName("senior_name") val seniorName: String = "",
     @SerialName("preferred_name") val preferredName: String = "",
     @SerialName("setup_completed") val setupCompleted: Boolean = false,
+    @SerialName("usage_mode") val usageMode: String = USAGE_CAREGIVER,
 )
 
 // Un servicio del catálogo del servidor: la app no tiene la lista escrita, la dibuja con esto.
@@ -103,6 +104,9 @@ data class ValidationBody(
     val reply: String = "",
     val errors: Map<String, String> = emptyMap(),
 )
+
+const val USAGE_PERSONAL = "personal"
+const val USAGE_CAREGIVER = "caregiver"
 
 const val MODE_AUTO = "auto"
 const val MODE_CONFIRM = "confirm"

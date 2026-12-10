@@ -17,6 +17,7 @@ _SERVICES = [
         "descripcion": "Escribir por WhatsApp o Telegram a tus contactos.",
         "tools": ["whatsapp_send", "telegram_send"],
         "motivo": "porque envía mensajes en nombre de tu familiar",
+        "motivo_personal": "porque envía mensajes en tu nombre",
     },
     {
         "id": "llamadas", "nombre": "Llamadas",

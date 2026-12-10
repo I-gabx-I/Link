@@ -42,6 +42,7 @@ import com.example.link.ui.screens.setup.PermissionsScreen
 import com.example.link.ui.screens.setup.PermissionsSettingsScreen
 import com.example.link.ui.screens.setup.SeniorDataScreen
 import com.example.link.ui.screens.setup.SeniorDataSettingsScreen
+import com.example.link.ui.screens.setup.UsageModeSettingsScreen
 import com.example.link.ui.screens.start.StartScreen
 
 private object Routes {
@@ -60,6 +61,7 @@ private object Routes {
     const val SettingsSeniorData = "caregiver/settings/senior-data"
     const val SettingsApps = "caregiver/settings/apps"
     const val SettingsPermissions = "caregiver/settings/permissions"
+    const val SettingsUsageMode = "caregiver/settings/usage-mode"
     const val Connection = "caregiver/settings/connection"
     // Se llega desde un error de conexión; {retry} = "config" reintenta la carga al guardar, "none" solo vuelve
     const val ConnectionCheck = "connection/check/{retry}"
@@ -87,6 +89,7 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
     val goToLogin = {
         config.reset()
         app.connectionStore.setupCompleted = false
+        app.connectionStore.personalMode = false
         navController.navigate(Routes.Login) {
             popUpTo(navController.graph.id) { inclusive = true }
         }
@@ -99,6 +102,9 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
     LaunchedEffect(sessionExpired) {
         if (sessionExpired) goToLogin()
     }
+
+    // Uso personal: se vive en la pantalla de uso diario; con cuidador, en el panel
+    val homeRoute = { if (config.state.value.forSelf) Routes.SeniorHome else Routes.Dashboard }
 
     NavHost(navController = navController, startDestination = startDestination) {
         composable(Routes.Login) {
@@ -121,7 +127,7 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
                     navController.navigate(Routes.AccountType) { popUpTo(Routes.Start) { inclusive = true } }
                 },
                 onReady = {
-                    navController.navigate(Routes.Dashboard) { popUpTo(Routes.Start) { inclusive = true } }
+                    navController.navigate(homeRoute()) { popUpTo(Routes.Start) { inclusive = true } }
                 },
                 onLogout = { logout() },
                 onCheckConnection = { checkConnection("config") }
@@ -172,7 +178,7 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
                     config.save(
                         completeSetup = true,
                         onSaved = {
-                            navController.navigate(Routes.Dashboard) {
+                            navController.navigate(homeRoute()) {
                                 popUpTo(Routes.AccountType) { inclusive = true }
                             }
                         },
@@ -197,6 +203,9 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
         composable(Routes.Settings) {
             SettingsScreen(
                 seniorName = seniorName,
+                personal = configState.forSelf,
+                onBack = { navController.popBackStack() },
+                onUsageMode = { navController.navigate(Routes.SettingsUsageMode) },
                 onDashboard = { navController.returnTo(Routes.Dashboard) },
                 onPause = { navController.navigateSingle(Routes.Pause) },
                 onContacts = { navController.navigate(Routes.SettingsContacts) },
@@ -261,13 +270,32 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
         composable(Routes.SettingsPermissions) {
             PermissionsSettingsScreen(config = config, onBack = { navController.popBackStack() }, onCheckConnection = { checkConnection("config") })
         }
+        composable(Routes.SettingsUsageMode) {
+            val previous = remember { config.state.value.forSelf }
+            UsageModeSettingsScreen(
+                config = config,
+                onBack = { navController.popBackStack() },
+                onModeSaved = {
+                    if (config.state.value.forSelf == previous) {
+                        navController.popBackStack()
+                    } else {
+                        navController.navigate(homeRoute()) { popUpTo(navController.graph.id) { inclusive = true } }
+                    }
+                },
+                onCheckConnection = { checkConnection("config") }
+            )
+        }
         composable(Routes.SeniorHome) {
             SeniorHomeScreen(
                 name = configState.callName,
                 onListen = { navController.navigate(Routes.Listening) },
                 onWrite = { navController.navigate(Routes.Assistant) },
                 onNotes = { navController.navigate(Routes.Notes) },
-                onCaregiverMode = { navController.returnTo(Routes.Dashboard) }
+                accessLabel = if (configState.forSelf) "Ajustes" else "Cuidador",
+                onAccess = {
+                    if (configState.forSelf) navController.navigateSingle(Routes.Settings)
+                    else navController.returnTo(Routes.Dashboard)
+                }
             )
         }
         composable(Routes.Assistant) {

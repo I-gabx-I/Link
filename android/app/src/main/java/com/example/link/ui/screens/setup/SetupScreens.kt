@@ -72,28 +72,38 @@ fun AccountTypeScreen(config: ConfigViewModel, onContinue: () -> Unit) {
         step = 1,
         title = "¿Para quién es esta cuenta?",
         subtitle = "Elige cómo quieres configurar Guardian.",
-        onContinue = onContinue
+        onContinue = onContinue,
+        roleLabel = roleLabelFor(state.forSelf)
     ) {
+        UsageModeChoices(forSelf = state.forSelf, onSelect = config::setForSelf)
+        Spacer(Modifier.height(22.dp))
+        InfoPanel(
+            "Pensado para acompañar",
+            if (state.forSelf) "Tú preparas el asistente y lo usas cada día con una interfaz sencilla."
+            else "El cuidador prepara el asistente; tu familiar lo usa cada día con una interfaz sencilla."
+        )
+    }
+}
+
+private fun roleLabelFor(forSelf: Boolean) = if (forSelf) null else "Cuidador"
+
+@Composable
+private fun UsageModeChoices(forSelf: Boolean, onSelect: (Boolean) -> Unit) {
+    Column {
         ChoiceCard(
             title = "Para un familiar",
             description = "Configuraré Guardian para acompañar a un ser querido.",
             icon = LinkIconType.Person,
-            selected = !state.forSelf,
-            onClick = { config.setForSelf(false) }
+            selected = !forSelf,
+            onClick = { onSelect(false) }
         )
         Spacer(Modifier.height(12.dp))
         ChoiceCard(
             title = "Para mí",
             description = "Usaré Guardian en este teléfono.",
             icon = LinkIconType.Logo,
-            selected = state.forSelf,
-            onClick = { config.setForSelf(true) }
-        )
-        Spacer(Modifier.height(22.dp))
-        InfoPanel(
-            "Pensado para acompañar",
-            if (state.forSelf) "Tú preparas el asistente y lo usas cada día con una interfaz sencilla."
-            else "El cuidador prepara el asistente; tu familiar lo usa cada día con una interfaz sencilla."
+            selected = forSelf,
+            onClick = { onSelect(true) }
         )
     }
 }
@@ -143,11 +153,12 @@ fun SeniorDataScreen(config: ConfigViewModel, onBack: () -> Unit, onContinue: ()
         continueText = "Guardar y continuar",
         continueEnabled = !state.dataHasErrors,
         onContinue = onContinue,
-        onBack = onBack
+        onBack = onBack,
+        roleLabel = roleLabelFor(state.forSelf)
     ) {
         SeniorDataFields(config)
         Spacer(Modifier.height(22.dp))
-        InfoPanel("Un trato a su manera", "Podrás editar estos datos cuando quieras.")
+        InfoPanel(if (state.forSelf) "Un trato a tu manera" else "Un trato a su manera", "Podrás editar estos datos cuando quieras.")
     }
 }
 
@@ -203,7 +214,8 @@ fun ContactsScreen(config: ConfigViewModel, importViewModel: ContactsImportViewM
         subtitle = if (state.forSelf) "Guardian podrá ayudarte a llamar o escribir a estas personas."
         else "Guardian podrá ayudar a ${state.callName.ifBlank { "tu familiar" }} a llamar o escribir a estas personas.",
         onContinue = onContinue,
-        onBack = onBack
+        onBack = onBack,
+        roleLabel = roleLabelFor(state.forSelf)
     ) {
         ContactsContent(extraContact = extraContact, onAdd = { extraContact = true })
         Spacer(Modifier.height(22.dp))
@@ -239,7 +251,8 @@ fun AppsScreen(config: ConfigViewModel, onBack: () -> Unit, onContinue: () -> Un
         subtitle = if (state.forSelf) "Elige qué herramientas podrá usar Guardian para ayudarte."
         else "Elige qué herramientas podrá usar Guardian para ayudar a ${state.callName.ifBlank { "tu familiar" }}.",
         onContinue = onContinue,
-        onBack = onBack
+        onBack = onBack,
+        roleLabel = roleLabelFor(state.forSelf)
     ) {
         AppsContent(config)
         Spacer(Modifier.height(22.dp))
@@ -279,12 +292,14 @@ private fun ErrorText(text: String) {
 
 @Composable
 fun PermissionsScreen(config: ConfigViewModel, onBack: () -> Unit, onContinue: () -> Unit) {
+    val state by config.state.collectAsState()
     SetupScaffold(
         step = 5,
         title = "Permisos del asistente",
         subtitle = "Reglas simples para que Guardian ayude con claridad y siempre bajo control.",
         onContinue = onContinue,
-        onBack = onBack
+        onBack = onBack,
+        roleLabel = roleLabelFor(state.forSelf)
     ) {
         PermissionsContent(config)
         Spacer(Modifier.height(22.dp))
@@ -372,7 +387,7 @@ fun CompleteScreen(config: ConfigViewModel, onFinish: () -> Unit, onBack: () -> 
         Modifier.fillMaxSize().background(LinkBackground).statusBarsPadding().navigationBarsPadding()
             .padding(horizontal = 22.dp, vertical = 14.dp)
     ) {
-        LinkLogo(Modifier.fillMaxWidth(), "Cuidador")
+        LinkLogo(Modifier.fillMaxWidth(), roleLabelFor(state.forSelf))
         Spacer(Modifier.height(20.dp))
         Text("CONFIGURACIÓN · PASO 6 DE 6", color = LinkBlue, style = MaterialTheme.typography.labelMedium)
         Spacer(Modifier.height(16.dp))
@@ -400,7 +415,7 @@ fun CompleteScreen(config: ConfigViewModel, onFinish: () -> Unit, onBack: () -> 
                     Column(Modifier.fillMaxWidth()) {
                         SummaryLine(
                             state.seniorName.trim().ifBlank { "Sin nombre" } +
-                                if (state.preferredName.isNotBlank()) " (le dirás «${state.preferredName.trim()}»)" else ""
+                                if (state.preferredName.isNotBlank()) " (${if (state.forSelf) "te" else "le"} dirá «${state.preferredName.trim()}»)" else ""
                         )
                         SummaryLine(
                             if (state.contactsImported > 0) "${state.contactsImported} contactos importados"
@@ -428,7 +443,12 @@ fun CompleteScreen(config: ConfigViewModel, onFinish: () -> Unit, onBack: () -> 
                     Spacer(Modifier.height(10.dp))
                 }
             }
-            Text("Puedes ajustar todo después desde el panel del cuidador.", color = LinkMuted, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                if (state.forSelf) "Puedes ajustar todo después en Ajustes."
+                else "Puedes ajustar todo después desde el panel del cuidador.",
+                color = LinkMuted,
+                style = MaterialTheme.typography.bodyMedium
+            )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SecondaryButton("Atrás", onBack, Modifier.weight(.38f))
@@ -459,7 +479,8 @@ fun ContactsSettingsScreen(config: ConfigViewModel, importViewModel: ContactsImp
     var extraContact by remember { mutableStateOf(false) }
     SettingsDetailScaffold(
         "Contactos importantes",
-        "Personas con quienes ${state.callName.ifBlank { "tu familiar" }} puede comunicarse.",
+        if (state.forSelf) "Personas con quienes puedes comunicarte."
+        else "Personas con quienes ${state.callName.ifBlank { "tu familiar" }} puede comunicarse.",
         onBack
     ) {
         ContactsContent(extraContact, onAdd = { extraContact = true })
@@ -472,8 +493,13 @@ fun ContactsSettingsScreen(config: ConfigViewModel, importViewModel: ContactsImp
 // con los valores actuales del servidor, y guardan con PUT /app/config.
 @Composable
 fun SeniorDataSettingsScreen(config: ConfigViewModel, onBack: () -> Unit, onCheckConnection: () -> Unit) {
+    val state by config.state.collectAsState()
     SavingSettingsScaffold(
-        config, "Datos del adulto mayor", "Cómo se llama y cómo quiere que lo llame el asistente.", onBack, onCheckConnection, requireValid = true
+        config,
+        if (state.forSelf) "Tus datos" else "Datos del adulto mayor",
+        if (state.forSelf) "Cómo te llamas y cómo quieres que te llame el asistente."
+        else "Cómo se llama y cómo quiere que lo llame el asistente.",
+        onBack, onCheckConnection, requireValid = true
     ) { SeniorDataFields(config) }
 }
 
@@ -487,6 +513,24 @@ fun PermissionsSettingsScreen(config: ConfigViewModel, onBack: () -> Unit, onChe
     SavingSettingsScaffold(config, "Permisos", "Reglas de confirmación y seguridad.", onBack, onCheckConnection) { PermissionsContent(config) }
 }
 
+// La elección queda en la pantalla hasta que el servidor la guarda
+@Composable
+fun UsageModeSettingsScreen(
+    config: ConfigViewModel,
+    onBack: () -> Unit,
+    onModeSaved: () -> Unit,
+    onCheckConnection: () -> Unit,
+) {
+    val state by config.state.collectAsState()
+    var choice by remember { mutableStateOf<Boolean?>(null) }
+    val forSelf = choice ?: state.forSelf
+    SavingSettingsScaffold(
+        config, "¿Quién usa Guardian?", "Cambia cómo se ve la aplicación en este teléfono.", onBack, onCheckConnection,
+        forSelf = { forSelf },
+        onDone = onModeSaved
+    ) { UsageModeChoices(forSelf = forSelf, onSelect = { choice = it }) }
+}
+
 @Composable
 private fun SavingSettingsScaffold(
     config: ConfigViewModel,
@@ -495,6 +539,8 @@ private fun SavingSettingsScaffold(
     onBack: () -> Unit,
     onCheckConnection: () -> Unit,
     requireValid: Boolean = false,
+    forSelf: () -> Boolean = { config.state.value.forSelf },
+    onDone: () -> Unit = onBack,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val state by config.state.collectAsState()
@@ -508,7 +554,14 @@ private fun SavingSettingsScaffold(
         notes = state.avisos,
         onCheckConnection = if (state.connectionError) onCheckConnection else null,
         // Si el servidor ajustó algo (avisos), se muestra antes de salir
-        onSave = { config.save(completeSetup = false, onSaved = { if (config.state.value.avisos.isEmpty()) onBack() }) },
+        onSave = {
+            config.save(
+                completeSetup = false,
+                onSaved = { if (config.state.value.avisos.isEmpty()) onDone() },
+                forSelf = forSelf()
+            )
+        },
+        onAcknowledge = onDone,
     ) {
         when (state.phase) {
             ConfigPhase.Loading -> CircularProgressIndicator(color = LinkBlue)
@@ -535,6 +588,7 @@ private fun SettingsDetailScaffold(
     notes: List<String> = emptyList(),
     onCheckConnection: (() -> Unit)? = null,
     onSave: () -> Unit = onBack,
+    onAcknowledge: () -> Unit = onBack,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(
@@ -563,7 +617,7 @@ private fun SettingsDetailScaffold(
         }
         PrimaryButton(
             if (notes.isNotEmpty()) "Entendido" else saveText,
-            if (notes.isNotEmpty()) onBack else onSave,
+            if (notes.isNotEmpty()) onAcknowledge else onSave,
             enabled = saveEnabled
         )
     }
