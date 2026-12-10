@@ -6,6 +6,8 @@ import com.example.link.data.AssistantReply
 import com.example.link.data.GuardianRepository
 import com.example.link.data.ReplyType
 import com.example.link.device.DeviceActions
+import com.example.link.ui.screens.games.GameDestination
+import com.example.link.ui.screens.games.requestedGame
 import com.example.link.voice.SpeechEngine
 import com.example.link.voice.SpeechError
 import com.example.link.voice.SpeechListener
@@ -13,6 +15,8 @@ import com.example.link.voice.TextSpeaker
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -38,6 +42,8 @@ class AssistantViewModel(
 
     private val _state = MutableStateFlow(AssistantUiState())
     val state: StateFlow<AssistantUiState> = _state.asStateFlow()
+    private val gameEvents = Channel<GameDestination>(Channel.BUFFERED)
+    internal val gameRequests = gameEvents.receiveAsFlow()
 
     // En el flujo de voz las respuestas se leen en voz alta solas
     private var speakReplies = false
@@ -132,6 +138,12 @@ class AssistantViewModel(
 
     private fun submit(message: String, clearInput: Boolean = false) {
         if (_state.value.sending) return
+        requestedGame(message)?.let { game ->
+            if (clearInput) _state.update { it.copy(input = "") }
+            speaker.stop()
+            gameEvents.trySend(game)
+            return
+        }
         _state.update {
             it.copy(
                 sending = true,

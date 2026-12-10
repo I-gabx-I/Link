@@ -4,70 +4,160 @@ import java.text.Normalizer
 import kotlin.math.abs
 import kotlin.random.Random
 
-internal val completedPuzzle = (1..8).toList() + 0
+internal fun solvedPuzzle(size: Int) = (1 until size * size).toList() + 0
+internal val completedPuzzle = solvedPuzzle(3)
 
-internal fun slideTile(board: List<Int>, position: Int): ArrayList<Int>? {
+internal fun slideTile(board: List<Int>, position: Int, size: Int = 3): ArrayList<Int>? {
     val gap = board.indexOf(0)
-    if (!adjacent(position, gap)) return null
+    if (position !in board.indices || !adjacent(position, gap, size)) return null
     return ArrayList(board).apply {
         this[gap] = this[position]
         this[position] = 0
     }
 }
 
-internal fun newPuzzle(random: Random = Random.Default): ArrayList<Int> {
-    var board = ArrayList(completedPuzzle)
+internal fun newPuzzle(random: Random = Random.Default, size: Int = 3): ArrayList<Int> {
+    var board = ArrayList(solvedPuzzle(size))
     var gap = board.lastIndex
     var previousGap = -1
     // An odd number of legal moves cannot return the gap to the solved square.
-    repeat(41) {
-        val next = board.indices.filter { it != previousGap && adjacent(it, gap) }.random(random)
-        board = checkNotNull(slideTile(board, next))
+    repeat(if (size == 3) 25 else 49) {
+        val next = board.indices.filter { it != previousGap && adjacent(it, gap, size) }.random(random)
+        board = checkNotNull(slideTile(board, next, size))
         previousGap = gap
         gap = next
     }
     return board
 }
 
-private fun adjacent(first: Int, second: Int): Boolean =
-    abs(first / 3 - second / 3) + abs(first % 3 - second % 3) == 1
+private fun adjacent(first: Int, second: Int, size: Int): Boolean =
+    abs(first / size - second / size) + abs(first % size - second % size) == 1
 
-internal fun normalizeWord(value: String): String =
+internal fun normalizeSpanish(value: String): String =
     Normalizer.normalize(value.trim().uppercase(), Normalizer.Form.NFD)
         .replace("N\u0303", "Ñ")
-        .filter { it in 'A'..'Z' || it == 'Ñ' }
+        .replace(Regex("\\p{M}+"), "")
+
+internal fun normalizeWord(value: String): String =
+    normalizeSpanish(value).filter { it in 'A'..'Z' || it == 'Ñ' }
 
 internal data class WordClue(val answer: String, val clue: String)
 
 internal val wordClues = listOf(
-    WordClue("UVA", "Fruta pequeña que crece en racimos."),
-    WordClue("LUNA", "Se ve en el cielo de noche y cambia de fase."),
-    WordClue("PAN", "Se hace con harina y se hornea."),
-    WordClue("CAFE", "Bebida caliente que se prepara con granos tostados."),
-    WordClue("MAIZ", "Grano con el que se preparan las tortillas."),
-    WordClue("PIÑA", "Fruta tropical con corona de hojas y cáscara áspera."),
-    WordClue("GATO", "Animal que maúlla."),
-    WordClue("PATO", "Ave que nada y hace cua cua."),
-    WordClue("ABEJA", "Insecto que produce miel."),
-    WordClue("OSO", "Animal grande y peludo que suele aparecer junto a un tarro de miel en cuentos."),
-    WordClue("ROSA", "Flor que suele tener espinas en el tallo."),
-    WordClue("RIO", "Corriente de agua que fluye por la tierra."),
-    WordClue("NUBE", "Masa blanca o gris que vemos en el cielo."),
-    WordClue("SOL", "Estrella que ilumina la Tierra durante el día."),
-    WordClue("LAGO", "Masa de agua rodeada de tierra."),
-    WordClue("MAR", "Gran extensión de agua salada."),
-    WordClue("PINO", "Árbol que tiene agujas y produce piñas."),
-    WordClue("FLOR", "Parte de una planta que puede tener pétalos de colores."),
-    WordClue("TAZA", "Recipiente con asa para tomar café o té."),
-    WordClue("MESA", "Mueble donde se suele servir la comida."),
-    WordClue("SILLA", "Mueble con respaldo para sentarse."),
-    WordClue("CAMA", "Mueble que se usa para dormir."),
-    WordClue("LLAVE", "Lo que se gira en una cerradura para abrirla."),
-    WordClue("VELA", "Objeto de cera con una mecha que se enciende."),
-    WordClue("LIBRO", "Tiene páginas y puede contar una historia."),
-    WordClue("FOTO", "Imagen que se toma con una cámara."),
-    WordClue("RELOJ", "Sirve para saber la hora."),
-    WordClue("RADIO", "Aparato para escuchar emisoras."),
-    WordClue("BOLSA", "Sirve para cargar las compras."),
-    WordClue("LAPIZ", "Se usa para escribir y su trazo se puede borrar."),
+    WordClue("ABEJA", "Insecto que produce miel."), WordClue("ARBOL", "Tiene tronco, ramas y hojas."),
+    WordClue("ARENA", "Granos finos que se ven en la playa."), WordClue("BARCO", "Vehículo que navega por el agua."),
+    WordClue("BOLSA", "Sirve para cargar las compras."), WordClue("CALLE", "Vía que pasa entre edificios o casas."),
+    WordClue("CAMPO", "Terreno abierto que puede cultivarse."), WordClue("CANTO", "Se hace con la voz al entonar una melodía."),
+    WordClue("CESTA", "Recipiente tejido que suele tener un asa."), WordClue("CIELO", "Donde se ven las nubes."),
+    WordClue("DULCE", "Sabor del azúcar."), WordClue("FRESA", "Fruta roja con semillas visibles por fuera."),
+    WordClue("GAFAS", "Se usan para ayudar a ver o proteger los ojos."), WordClue("HOJAS", "Crecen en las ramas de los árboles."),
+    WordClue("JARRA", "Recipiente que sirve para verter agua."), WordClue("LAPIZ", "Se puede borrar lo que se escribe con él."),
+    WordClue("LECHE", "Bebida que puede venir de la vaca."), WordClue("LIBRO", "Tiene páginas y puede contar una historia."),
+    WordClue("LIMON", "Cítrico de sabor ácido."), WordClue("LLAVE", "Se gira en una cerradura para abrirla."),
+    WordClue("MANGO", "Fruta tropical jugosa con una semilla grande."), WordClue("MONTE", "Elevación de terreno que puede estar cubierta de vegetación."),
+    WordClue("NIEVE", "Cristales de hielo que caen y forman un manto blanco."), WordClue("NOCHE", "Periodo entre el atardecer y el amanecer."),
+    WordClue("PALMA", "Parte interior de la mano."), WordClue("PAPEL", "Material sobre el que se escribe o imprime."),
+    WordClue("PERRO", "Animal que ladra."), WordClue("PIANO", "Instrumento con teclas blancas y negras."),
+    WordClue("PLAYA", "Franja de arena o piedras junto al mar."), WordClue("PLUMA", "Cubre el cuerpo de un ave."),
+    WordClue("QUESO", "Se prepara a partir de leche."), WordClue("RADIO", "Aparato para escuchar emisoras."),
+    WordClue("RELOJ", "Sirve para saber la hora."), WordClue("SILLA", "Mueble con respaldo para sentarse."),
+    WordClue("TAZON", "Recipiente hondo que puede usarse para servir sopa."), WordClue("VASOS", "Recipientes para beber agua o jugo."),
 )
+
+internal val knownWords = wordClues.map { it.answer }.toSet() + """
+    ABRIL ABRIR ACERO ADIOS AGUAS AIRES ALTAR ALTOS AMBOS ANCHO ANCLA ANDAR ANGEL ANIMO APOYO
+    ARADO ARDER ASADO ATLAS AVENA AVION BAILE BALON BANCO BANDA BARBA BASTA BEBES BELLO BICHO
+    BLUSA BOCAS BODAS BOLAS BOLSO BORDE BOTAS BOTES BRASA BRAZO BRISA BROTE BUENA BUENO BULTO
+    BURRO BUZON CABLE CACAO CAJAS CALDO CALMA CALOR CALVO CANAL CANAS CANOA CAPAS CAPAZ CARAS
+    CARGA CARGO CARNE CARRO CARTA CASAR CASAS CASCO CASOS CAUCE CAUSA CEJAS CELDA CENAR CERCA
+    CERDO CERRO CHAPA CHICO CHINA CHINO CHOZA CICLO CIRCO CISNE CIVIL CLARA CLARO CLASE CLAVE
+    CLIMA COBRE COCER COCHE COLAS COLOR COMAL COMER COMUN COPAS COPIA CORAL CORTE COSAS COSER
+    COSTA CREAR CREMA CUBOS CUERO CUEVA CURAR CURSO CURVA DAMAS DANZA DATOS DEBER DEBIL DEDOS
+    DEJAR DESDE DICHA DICHO DIETA DISCO DOBLE DOLOR DORAR DOSIS DUDAR DUDAS DUELO DUROS ECHAR
+    ELITE ELLOS ENANO ENERO ENVIO EPOCA ERROR ETAPA EXITO EXTRA FACIL FALDA FALLO FALTA FANGO
+    FAROL FAROS FAUNA FECHA FELIZ FERIA FIBRA FICHA FIERA FILAS FINAL FINCA FIRMA FIRME FLACO
+    FLOJA FLOJO FLORA FLUJO FOCAS FOGON FONDO FORMA FORRO FOTOS FRASE FRENO FRIAS FRITO FRUTA
+    FUEGO FUGAS FUMAR FUNDA FURIA GALLO GANAR GANAS GARZA GASTO GATOS GEMAS GENIO GENTE GESTO
+    GIRAR GLOBO GOLFO GOLPE GOMAS GORRA GORRO GOTAS GRADO GRANO GRASA GRATO GRAVE GRIFO GRITO
+    GRUAS GRUPO GRUTA GUIAR GUION GUSTO HABER HABLA HACER HACIA HADAS HASTA HEBRA HELAR HEMOS
+    HIELO HIJAS HIJOS HILAR HILOS HIMNO HOGAR HONDA HONDO HONOR HORAS HORNO HOTEL HUESO HUEVO
+    HUMOR IDEAL IDEAR IDEAS IGUAL IMPAR INDIO ISLAS ISTMO JABON JAMAS JAMON JAULA JEFAS JEFES
+    JOVEN JOYAS JUEGO JUEZA JUGAR JUGOS JULIO JUNCO JUNIO JUNTA JUNTO JUSTA JUSTO KILOS LADOS
+    LAGOS LANAS LANZA LAPSO LARGA LARGO LASER LATAS LATIR LECHO LEGAL LEGUA LEJOS LEMAS LEMUR
+    LENTA LENTE LENTO LETAL LETRA LEYES LIBRE LICOR LIGAR LIGAS LIJAR LILAS LIMAR LIMAS LINCE
+    LINDA LINDO LINEA LIRIO LISTA LISTO LITIO LITRO LLAGA LLAMA LLANO LLENA LLENO LLEVA LOBAS
+    LOBOS LOCAL LOCAS LOCOS LOGRO LOMAS LONAS LOTES LUCES LUCIR LUEGO LUGAR LUNAR LUNAS LUNES
+    LUPAS MADRE MAGIA MAGMA MAGOS MALAS MALOS MALTA MAMAS MAMBO MANCO MANDA MANDO MANGA MANOS
+    MANSA MANSO MANTA MANTO MAPAS MARCA MARCO MAREO MARZO MASAS MATAR MATES MAYAS MAYOR MEDIA
+    MEDIO MEJOR MELON MENOR MENOS MENTA MENTE MESAS METAL METAS METER METRO MIEDO MIGAS MILLA
+    MIMAR MIMOS MINAS MIRAR MIRAS MISAS MISIL MISMA MISMO MITAD MITOS MIXTA MIXTO MODAS MODOS
+    MOJAR MOLAR MOLDE MOLER MOMIA MONJA MONJE MONOS MONTA MONTO MORAL MORAS MORIR MORRO MORSA
+    MOSCA MOTAS MOTEL MOTOR MOVER MUELA MUJER MULAS MULOS MULTA MUNDO MUROS MUSEO MUSGO MUSLO
+    NACER NADAR NADIE NARIZ NATAL NAVAL NAVES NEGAR NEGRA NEGRO NENAS NENES NEVAR NICHO NIEGA
+    NIETA NIETO NIVEL NOBLE NORMA NORTE NOTAR NOTAS NOVIA NOVIO NUBES NUEVA NUEVE NUEVO NUNCA
+    OASIS OBRAR OBRAS OBVIA OBVIO OCIOS OESTE OIDOS OJERA OLIVA OLLAS OMEGA ONDAS ONZAS OPACA
+    OPACO OPERA OPINA OPTAR ORDEN OREJA ORINA OSADO OSTRA OTRAS OTROS OVALO OVEJA OVULO OXIDO
+    PACTO PADRE PAGAR PAGOS PAJAS PALAS PALCO PALOS PALTA PANAL PANDA PANEL PANES PANZA PAPAS
+    PARAR PAREO PARIR PAROS PARTE PARTO PASAR PASEO PASOS PASTA PASTO PATAS PATIO PATOS PAUSA
+    PAVOS PECAR PECAS PECHO PEDAL PEDIR PEGAR PEINE PELAR PELEA PELOS PENAL PENAS PERAS PERLA
+    PERNO PESAR PESCA PESOS PESTE PEÑAS PIARA PICAR PICAS PICOS PIEZA PILAR PILAS PILLO PINAR
+    PINOS PINTA PINTO PINZA PIOJO PIPAS PISAR PISOS PISTA PIZCA PLACA PLAGA PLANA PLANO PLATA
+    PLATO PLAZA PLENA PLENO PLOMO POBRE PODAR PODER PODIO POEMA POETA POLAR POLEA POLEN POLLO
+    POLVO POMOS POMPA PONER PONTE POROS PORRA PORTE POSAR POSTA POSTE POTRO POZOS PRADO PRESA
+    PRESO PRIMA PRIMO PRIOR PROSA PUDOR PULGA PULIR PULPA PULPO PULSA PULSO PUMAS PUNTA PUNTO
+    PURAS PURGA PUROS RABIA RABOS RACHA RADAR RAJAR RAJAS RAMAL RAMAS RAMOS RAMPA RANAS RANGO
+    RAPAR RAPAZ RASGO RASPA RATAS RATON RATOS RAYAR RAYAS RAYOS RAZAS RAZON RECTA RECTO REGAR
+    REGIA REGIO REGLA REHEN REINA REINO REJAS RELAX REMAR REMOS RENAL RENOS RENTA RETAR RETOS
+    RETRO REUMA REYES REZAR RICAS RICOS RIEGO RIFAR RIFAS RIGEN RIGOR RIMAR RIMAS RISAS RISCO
+    RITMO RITOS RIVAL RIZAR RIZOS RIÑON ROBAR ROBLE ROBOS ROBOT ROCAS ROCES ROCIO RODAR ROGAR
+    ROJAS ROJOS ROLES ROLLO ROMBO ROMPE RONCA RONCO RONDA ROSAL ROSAS ROSCA ROTAR ROTAS ROTOR
+    ROTOS ROZAR RUBIA RUBIO RUBLO RUBOR RUBRO RUEDA RUEGO RUGIR RUIDO RULOS RUMBA RUMBO RUMOR
+    RUNAS RURAL RUSAS RUSOS RUTAS SABER SABIA SABIO SABOR SACAR SACOS SAGAS SALAR SALAS SALDO
+    SALGA SALIR SALON SALSA SALTA SALTO SALUD SALVA SALVO SAMBA SANAR SANAS SANOS SANTA SANTO
+    SAPOS SARNA SAUCE SAUNA SAZON SECAR SECAS SECOS SECTA SEDAL SEDAS SEDES SEGAR SELLO SELVA
+    SENIL SEPIA SERES SERIA SERIE SERIO SESGO SESOS SETAS SEXTA SEXTO SEÑAL SEÑAS SEÑOR SIDRA
+    SIEGA SIGLA SIGNO SIGUE SILBA SILBO SILOS SIMAS SIMIO SITIO SOBRE SOCIA SOCIO SODAS SODIO
+    SOFAS SOGAS SOLAR SOLAS SOLAZ SOLER SOLES SOLOS SONAR SONDA SONES SOPAS SOPLA SOPLO SORBO
+    SORDA SORDO SOSAS SOSOS SOTAS SOÑAR SUAVE SUBAS SUBEN SUBES SUBIA SUBIR SUCIA SUCIO SUECA
+    SUECO SUELE SUELO SUEÑA SUEÑO SUMAR SUMAS SUMIR SUPER SUPLE SURCA SURCO SURGE SUSTO SUTIL
+    SUYAS SUYOS TABLA TACHA TACHO TACOS TACTO TALAR TALCO TALES TALLO TALON TAMAL TAMIZ TANDA
+    TANGO TANTA TANTO TAPAR TAPAS TAPIA TAPIR TARAS TARDE TAREA TARTA TASAR TASAS TASCA TAURO
+    TAXIS TAZAS TECHO TECLA TEDIO TEJAS TEJER TELAR TELAS TELON TEMAS TEMER TEMOR TENAZ TENER
+    TENGA TENGO TENIA TENIS TENOR TENUE TERCA TERCO TERNA TERNO TESIS TESON TESTA TEXTO TIARA
+    TIBIA TIBIO TIFON TIGRE TILDE TILOS TIMAR TIMON TIMOS TINAS TINTA TINTE TINTO TIPAS TIPOS
+    TIRAR TIRAS TIROS TIZAS TIZNE TOCAR TOCAS TODAS TODOS TOGAS TOLDO TOMAR TOMAS TOMOS TONAL
+    TONEL TONOS TONTA TONTO TOPAR TOPAS TOPES TOPOS TOQUE TORDO TOREO TORIL TORNO TOROS TORPE
+    TORRE TORSO TORTA TOSCA TOSCO TOSER TOTAL TOTEM TRABA TRACA TRAER TRAGA TRAGO TRAJE TRAMA
+    TRAMO TRAPO TRATA TRATO TRAZO TRECE TRIBU TRIGO TRINA TRINO TRIOS TRIPA TRIZA TRONO TROPA
+    TROTE TROVA TROZO TRUCO TRUFA TUCAN TULAS TUMBA TUMBO TUMOR TUNAL TUNAS TUNEL TURBA TURBO
+    TURCA TURCO TURNO TUTOR TUYAS TUYOS UBICA UBICO ULTRA UNION UNIRA UNTAR UNTAS URANO URDIR
+    UREAS URGEN URGIA URGIR URNAS USADA USADO USARA USARE USUAL USURA UTERO VACAS VACIA VACIO
+    VADOS VAGAR VAGAS VAGON VAGOS VALER VALES VALLA VALLE VALOR VANAS VANOS VAPOR VARAL VARAR
+    VARAS VARIA VARIO VARIZ VARON VASCA VASCO VASTA VASTO VATIO VAYAN VECES VEDAR VEDAS VELAR
+    VELAS VELLO VELOS VENAL VENAS VENDA VENDE VENDO VENIA VENIR VENTA VERAS VERAZ VERBO VERDE
+    VERLA VERLO VERME VEROS VERSO VERTE VETAR VETAS VIAJA VIAJE VIAJO VIBRA VIBRO VICIO VIDAS
+    VIDEO VIDES VIEJA VIEJO VIGAS VIGIA VIGOR VILES VILLA VIMOS VINOS VIOLA VIRAL VIRAR VIRIL
+    VIRUS VISAR VISAS VISON VISTA VISTO VITAL VIUDA VIUDO VIVAC VIVAS VIVEN VIVES VIVIA VIVIR
+    VIVOS VOCAL VOCES VODKA VOLAR VOLEA VOLEO VORAZ VOTAR VOTAS VOTOS VUELA VUELO VULGO YACER
+    YACES YACIA YEDRA YEGUA YELMO YEMAS YERBA YERRO YESCA YESOS YOGAS YOGUI YUCAS YUGOS YUNTA
+    ZAFAR ZAFAS ZAFIA ZAFIO ZAFRA ZAGAL ZAGAS ZAMBA ZAMBO ZAMPA ZAMPO ZANCA ZANCO ZANJA ZAPAS
+    ZARES ZARZA ZONAL ZONAS ZONDA ZONZO ZORRA ZORRO ZUECO ZUMBA ZUMBO ZUMOS ZURDA ZURDO ZURRA
+    ZURRO
+""".trim().split(Regex("\\s+")).filter { it.length == 5 }.toSet()
+
+internal enum class LetterMark { EXACT, ELSEWHERE, ABSENT }
+
+internal fun markGuess(guess: String, answer: String): List<LetterMark> {
+    val results = MutableList(answer.length) { LetterMark.ABSENT }
+    val remaining = mutableListOf<Char>()
+    for (index in answer.indices) {
+        if (guess[index] == answer[index]) results[index] = LetterMark.EXACT
+        else remaining.add(answer[index])
+    }
+    for (index in guess.indices) {
+        if (results[index] != LetterMark.EXACT && remaining.remove(guess[index])) {
+            results[index] = LetterMark.ELSEWHERE
+        }
+    }
+    return results
+}

@@ -1,15 +1,18 @@
 package com.example.link.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.example.link.GuardianApplication
 import com.example.link.ui.screens.assistant.AssistantScreen
 import com.example.link.ui.screens.assistant.AssistantViewModel
@@ -24,6 +27,7 @@ import com.example.link.ui.screens.connection.ConnectionViewModel
 import com.example.link.ui.screens.documents.DocumentsScreen
 import com.example.link.ui.screens.documents.DocumentsViewModel
 import com.example.link.ui.screens.games.GamesScreen
+import com.example.link.ui.screens.games.GameDestination
 import com.example.link.ui.screens.login.LoginScreen
 import com.example.link.ui.screens.notes.NotesScreen
 import com.example.link.ui.screens.notes.NotesViewModel
@@ -68,7 +72,7 @@ private object Routes {
     const val ReturnShortcut = "caregiver/settings/return"
     const val Assistant = "senior/assistant"
     const val Notes = "senior/notes"
-    const val Games = "senior/games"
+    const val Games = "senior/games/{game}"
     const val SeniorHome = "senior/home"
     const val Listening = "senior/listening"
 }
@@ -266,15 +270,18 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
                 onListen = { navController.navigate(Routes.Listening) },
                 onWrite = { navController.navigate(Routes.Assistant) },
                 onNotes = { navController.navigate(Routes.Notes) },
-                onGames = { navController.navigateSingle(Routes.Games) },
+                onGames = { navController.openGame(GameDestination.CATALOG) },
                 onCaregiverMode = { navController.returnTo(Routes.Dashboard) }
             )
         }
-        composable(Routes.Games) {
-            GamesScreen(onHome = { navController.returnTo(Routes.SeniorHome) })
+        composable(Routes.Games, arguments = listOf(navArgument("game") { type = NavType.StringType })) { entry ->
+            val requested = entry.arguments?.getString("game")
+            val game = GameDestination.entries.firstOrNull { it.id == requested } ?: GameDestination.CATALOG
+            GamesScreen(game, onHome = { navController.returnTo(Routes.SeniorHome) })
         }
         composable(Routes.Assistant) {
             val assistantViewModel: AssistantViewModel = viewModel { newAssistantViewModel(app) }
+            ObserveGameRequests(assistantViewModel, navController)
             AssistantScreen(
                 viewModel = assistantViewModel,
                 onBack = { navController.popBackStack() },
@@ -291,6 +298,7 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
         }
         composable(Routes.Listening) {
             val assistantViewModel: AssistantViewModel = viewModel { newAssistantViewModel(app) }
+            ObserveGameRequests(assistantViewModel, navController)
             ListeningScreen(
                 viewModel = assistantViewModel,
                 onBack = { navController.popBackStack() },
@@ -303,6 +311,15 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
         }
     }
 }
+
+@Composable
+private fun ObserveGameRequests(viewModel: AssistantViewModel, navController: NavHostController) {
+    LaunchedEffect(viewModel, navController) {
+        viewModel.gameRequests.collect { game -> navController.openGame(game) }
+    }
+}
+
+private fun NavHostController.openGame(game: GameDestination) = navigateSingle("senior/games/${game.id}")
 
 // Cada pantalla de asistente (escrita o de voz) tiene su propio motor de voz, que se libera al salir
 private fun newAssistantViewModel(app: GuardianApplication) = AssistantViewModel(

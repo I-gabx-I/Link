@@ -34,4 +34,58 @@ class GameBoardsTest {
         assertEquals("PIÑA", normalizeWord("pin\u0303a"))
         assertEquals("PINA", normalizeWord("pina"))
     }
+
+    @Test
+    fun gameCommandsStayOnThePhoneWithoutInterceptingExternalSearches() {
+        assertEquals(GameDestination.CATALOG, requestedGame("GUARDIAN, quiero jugar por favor"))
+        assertEquals(GameDestination.WORD, requestedGame("Quiero jugar al Wordle"))
+        assertEquals(GameDestination.MERGE, requestedGame("Abre el 2048"))
+        assertEquals(GameDestination.TRIVIA, requestedGame("Ponme una trivia"))
+        assertNull(requestedGame("Busca videos de juegos en YouTube"))
+        assertNull(requestedGame("Llama a alguien para jugar"))
+        assertNull(requestedGame("No quiero jugar"))
+    }
+
+    @Test
+    fun exactLettersUseUpDuplicatesBeforeOtherMatches() {
+        assertEquals(
+            listOf(LetterMark.ABSENT, LetterMark.EXACT, LetterMark.ELSEWHERE, LetterMark.ABSENT, LetterMark.EXACT),
+            markGuess("AAMMA", "MANTA"),
+        )
+        assertEquals(List(5) { LetterMark.EXACT }, markGuess("LLAVE", "LLAVE"))
+        check(wordClues.all { it.answer.length == 5 && it.answer in knownWords })
+    }
+
+    @Test
+    fun triviaRecognizesAccentsAndCountryNamesStartingWithAnArticle() {
+        assertEquals(20, triviaRounds[0].points("Un cenzontle"))
+        assertEquals(10, triviaRounds[0].points("colibrí"))
+        assertEquals(10, triviaRounds[4].points("El Salvador"))
+        assertEquals(0, triviaRounds[0].points("un caballo"))
+    }
+
+    @Test
+    fun mosaicsMergeOneTimePerTileInEitherDirection() {
+        val source = listOf(2, 2, 4, 4) + List(12) { 0 }
+        val left = moveTiles(source, TileDirection.LEFT)
+        assertEquals(listOf(4, 8, 0, 0), left.board.take(4))
+        assertEquals(12, left.points)
+        assertEquals(listOf(0, 0, 4, 8), moveTiles(source, TileDirection.RIGHT).board.take(4))
+        val full = listOf(2,4,2,4, 4,2,4,2, 2,4,2,4, 4,2,4,2)
+        assertEquals(false, canMoveTiles(full))
+    }
+
+    @Test
+    fun largerPuzzleKeepsTheParityRequiredForAValidFourColumnBoard() {
+        val random = Random(2026)
+        repeat(80) {
+            val board = newPuzzle(random, size = 4)
+            assertNotEquals(solvedPuzzle(4), board)
+            assertEquals((0..15).toList(), board.sorted())
+            val tiles = board.filter { it != 0 }
+            val inversions = tiles.indices.sumOf { index -> tiles.drop(index + 1).count { it < tiles[index] } }
+            val rowFromBottom = 4 - board.indexOf(0) / 4
+            assertEquals(1, (inversions + rowFromBottom) % 2)
+        }
+    }
 }
