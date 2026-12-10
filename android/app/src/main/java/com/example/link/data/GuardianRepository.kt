@@ -178,6 +178,15 @@ class GuardianRepository(
             }
         }
 
+    suspend fun getActivity(limit: Int): ApiResult<ActivityPage> =
+        callApi { token ->
+            client.get("${store.baseUrl.trimEnd('/')}/app/activity") {
+                bearerAuth(token)
+                parameter("install_id", store.installId)
+                parameter("limit", limit)
+            }
+        }
+
     private suspend inline fun <reified T : ApiResponse> callApi(
         noinline request: suspend (String) -> HttpResponse,
     ): ApiResult<T> =

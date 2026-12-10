@@ -11,6 +11,7 @@ from llm_planner.tools_registry import AVAILABLE_TOOLS
 from policy_engine.policy import evaluate as policy_evaluate
 from policy_engine import pending_actions as pending
 from policy_engine import config as caregiver_config
+import activity_log
 
 app = FastAPI(title="Orchestrator")
 
@@ -151,6 +152,19 @@ def _paused_response(internal_user_id: str) -> dict | None:
     if not paused:
         return None
     return {"type": "denied", "reply": PERSONAL_PAUSED_REPLY if usage_mode == "personal" else PAUSED_REPLY}
+
+
+def _log_activity(internal_user_id: str, tool: str, status: str, params: dict | None = None):
+    name_param = CONTACT_TOOLS[tool][0] if tool in CONTACT_TOOLS else None
+    contact = str((params or {}).get(name_param, "")) if name_param else None
+    activity_log.record(internal_user_id, tool, status, contact)
+
+
+def _logged(reply: dict, internal_user_id: str, tool: str, status: str, params: dict) -> dict:
+    # Solo cuenta lo que se llegó a hacer: ni errores ni preguntas de aclaración
+    if reply["type"] in ("result", "device_action"):
+        _log_activity(internal_user_id, tool, status, params)
+    return reply
 
 
 @app.exception_handler(Exception)
@@ -323,6 +337,7 @@ async def _resolve_place_params(params: dict, internal_user_id: str) -> dict:
 async def process(msg: IncomingMessage):
     # En pausa no se llama al Planner ni se ejecuta nada pendiente
     if paused := _paused_response(msg.internal_user_id):
+        _log_activity(msg.internal_user_id, "assistant", "denied")
         return paused
 
     pending_action = pending.get_pending(msg.internal_user_id)
@@ -331,11 +346,15 @@ async def process(msg: IncomingMessage):
         if verdict == "yes":
             pending.clear_pending(msg.internal_user_id)
             # El cuidador pudo desactivar el servicio mientras esperaba la confirmación
-            if policy_evaluate(pending_action["tool"], msg.internal_user_id)["allowed"] is False:
+            tool, params = pending_action["tool"], pending_action["params"]
+            if policy_evaluate(tool, msg.internal_user_id)["allowed"] is False:
+                _log_activity(msg.internal_user_id, tool, "denied")
                 return {"type": "denied", "reply": _blocked_reply(msg.internal_user_id)}
-            if pending_action["tool"] in DEVICE_TOOLS:
-                return _device_action(pending_action["tool"], pending_action["params"])
-            return await _execute_tool(pending_action["tool"], pending_action["params"], msg.internal_user_id)
+            if tool in DEVICE_TOOLS:
+                reply = _device_action(tool, params)
+            else:
+                reply = await _execute_tool(tool, params, msg.internal_user_id)
+            return _logged(reply, msg.internal_user_id, tool, "confirmed", params)
         if verdict == "no":
             pending.clear_pending(msg.internal_user_id)
             return {"type": "info", "reply": "Listo, cancelé esa acción."}
@@ -381,6 +400,8 @@ async def _handle_decision(decision: dict, msg: IncomingMessage) -> dict:
     # buscar el contacto ni pedir confirmación
     policy = policy_evaluate(tool, msg.internal_user_id)
     if policy["allowed"] is False:
+        if policy["reason"] != "herramienta_no_reconocida":
+            _log_activity(msg.internal_user_id, tool, "denied")
         if policy["reason"] == "bloqueado_por_cuidador":
             return {"type": "denied", "reply": _blocked_reply(msg.internal_user_id)}
         if policy["reason"] == "riesgo_bloqueado":
@@ -405,13 +426,14 @@ async def _handle_decision(decision: dict, msg: IncomingMessage) -> dict:
         }
 
     if tool in DEVICE_TOOLS:
-        return _device_action(tool, params)
+        return _logged(_device_action(tool, params), msg.internal_user_id, tool, "done", params)
 
     if tool == "chat":
         answer = params.get("answer", "¡Hola! ¿En qué puedo ayudarte?")
         return {"type": "info", "reply": answer}
 
-    return await _execute_tool(tool, params, msg.internal_user_id)
+    reply = await _execute_tool(tool, params, msg.internal_user_id)
+    return _logged(reply, msg.internal_user_id, tool, "done", params)
 
 
 @app.post("/contacts/import")
@@ -504,10 +526,12 @@ async def contacts_delete(contact_id: str, internal_user_id: str):
 async def document(req: DocumentRequest):
     """Lee un PDF que subió la app: agent_file extrae el texto y Gemini responde solo con ese texto."""
     if paused := _paused_response(req.internal_user_id):
+        _log_activity(req.internal_user_id, "assistant", "denied")
         return paused
     policy = policy_evaluate("document_query", req.internal_user_id)
     # Si el cuidador puso Documentos en "confirmar", la confirmación ya se pidió en el chat
     if policy["allowed"] is False:
+        _log_activity(req.internal_user_id, "document_query", "denied")
         return {"type": "denied", "reply": _blocked_reply(req.internal_user_id)}
 
     try:
@@ -551,6 +575,11 @@ def _validation_error(errors: dict) -> JSONResponse:
             "errors": errors,
         },
     )
+
+
+@app.get("/activity")
+def get_activity(internal_user_id: str, limit: int = 10):
+    return {"type": "result", "reply": "", **activity_log.recent(internal_user_id, limit)}
 
 
 @app.get("/config")

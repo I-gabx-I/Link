@@ -83,7 +83,8 @@ fun SeniorHomeScreen(
     accessLabel: String, // "Ajustes" en uso personal, "Cuidador" si la usa un familiar
     onAccess: () -> Unit,
     paused: Boolean,
-    pausedHint: String
+    pausedHint: String,
+    exampleContact: String? // primer contacto importante
 ) {
     Column(
         Modifier.fillMaxSize().background(LinkBackground).statusBarsPadding().navigationBarsPadding()
@@ -125,7 +126,7 @@ fun SeniorHomeScreen(
             Spacer(Modifier.height(26.dp))
             Text("Puedes decir:", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(10.dp))
-            ExamplePhrase(LinkIconType.Phone, "Llama a María")
+            ExamplePhrase(LinkIconType.Phone, "Llama a ${exampleContact ?: "un familiar"}")
             Spacer(Modifier.height(9.dp))
             ExamplePhrase(LinkIconType.Calendar, "¿Qué tengo hoy?")
             Spacer(Modifier.height(10.dp))

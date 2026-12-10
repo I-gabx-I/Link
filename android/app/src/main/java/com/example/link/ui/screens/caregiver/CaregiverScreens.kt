@@ -23,6 +23,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.example.link.ui.screens.contacts.ContactsUiState
+import com.example.link.data.summarize
+import com.example.link.data.relativeTime
+import com.example.link.data.contactsSummary
+import com.example.link.data.ServiceConfig
+import com.example.link.data.MODE_CONFIRM
+import androidx.compose.material3.TextButton
 import com.example.link.ui.screens.setup.ConfigViewModel
 import com.example.link.ui.screens.setup.ConfigPhase
 import androidx.compose.runtime.collectAsState
@@ -58,6 +65,10 @@ import com.example.link.ui.theme.LinkSuccessSoft
 fun DashboardScreen(
     seniorName: String,
     paused: Boolean,
+    activity: ActivityUiState,
+    contacts: ContactsUiState,
+    services: List<ServiceConfig>,
+    onRefresh: () -> Unit,
     onSettings: () -> Unit,
     onPause: () -> Unit,
     onSeniorMode: () -> Unit
@@ -105,32 +116,69 @@ fun DashboardScreen(
         Spacer(Modifier.height(14.dp))
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MetricCard("3", "consultas", "realizadas hoy", Modifier.weight(1f))
-            MetricCard("0", "alertas", "por revisar", Modifier.weight(1f), success = true)
+            MetricCard(activity.today?.consultas?.toString() ?: "–", "consultas", "hoy", Modifier.weight(1f))
+            MetricCard(activity.today?.bloqueadas?.toString() ?: "–", "bloqueadas", "hoy", Modifier.weight(1f), success = true)
         }
         Spacer(Modifier.height(22.dp))
-        Text("Actividad reciente", style = MaterialTheme.typography.titleLarge)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Actividad reciente", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            TextButton(onClick = onRefresh, enabled = !activity.loading) {
+                Text(if (activity.loading) "Cargando…" else "Actualizar")
+            }
+        }
         Spacer(Modifier.height(10.dp))
+        activity.error?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(8.dp))
+        }
         LinkCard {
-            ActivityRow(LinkIconType.Phone, "Llamó a María", "Hoy · 10:42")
-            SectionDivider()
-            ActivityRow(LinkIconType.Calendar, "Consultó su calendario", "Hoy · 8:15")
-            SectionDivider()
-            ActivityRow(LinkIconType.Message, "Preparó mensaje para María", "Ayer · 17:30")
+            if (activity.events.isEmpty()) {
+                Text(
+                    if (activity.today == null) "Sin datos todavía" else "Todavía no hay actividad",
+                    color = LinkMuted,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+            activity.events.forEachIndexed { index, event ->
+                if (index > 0) SectionDivider()
+                ActivityRow(iconForTool(event.tool), event.description, relativeTime(event.timestamp))
+            }
         }
         Spacer(Modifier.height(22.dp))
         Text("Accesos rápidos", style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(10.dp))
-        SettingRow(LinkIconType.Person, "Contactos", "María, Dr. López y 2 más", onSettings)
+        val enabled = services.filter { it.enabled }
+        val confirming = enabled.filter { it.modeLocked || it.mode == MODE_CONFIRM }
+        fun summaryOf(list: List<ServiceConfig>, empty: String) = when {
+            services.isEmpty() -> "Sin datos todavía"
+            list.isEmpty() -> empty
+            else -> summarize(list.map { it.nombre }, list.size, shown = 3)
+        }
+        SettingRow(
+            LinkIconType.Person,
+            "Contactos",
+            if (contacts.loaded) contactsSummary(contacts.important.map { it.name }, contacts.total) else "Sin datos todavía",
+            onSettings
+        )
         Spacer(Modifier.height(9.dp))
-        SettingRow(LinkIconType.Apps, "Aplicaciones", "WhatsApp, llamadas y calendario", onSettings)
+        SettingRow(LinkIconType.Apps, "Aplicaciones", summaryOf(enabled, "Ninguna activa"), onSettings)
         Spacer(Modifier.height(9.dp))
-        SettingRow(LinkIconType.Lock, "Permisos", "Confirmar mensajes y llamadas", onSettings)
+        SettingRow(LinkIconType.Lock, "Permisos", summaryOf(confirming, "Nada pide confirmación"), onSettings)
         Spacer(Modifier.height(18.dp))
         PrimaryButton("Abrir modo adulto mayor", onSeniorMode, leadingIcon = LinkIconType.Microphone)
         Spacer(Modifier.height(10.dp))
         SecondaryButton(if (paused) "Reactivar asistente" else "Pausar asistente", onPause)
     }
+}
+
+private fun iconForTool(tool: String) = when (tool) {
+    "phone_call" -> LinkIconType.Phone
+    "whatsapp_send", "telegram_send", "food_order" -> LinkIconType.Message
+    "calendar_read", "calendar_create" -> LinkIconType.Calendar
+    "ride_request", "navigate_to", "place_add", "place_list" -> LinkIconType.Location
+    "contact_add", "contact_list" -> LinkIconType.Person
+    "assistant" -> LinkIconType.Pause
+    else -> LinkIconType.Apps
 }
 
 @Composable

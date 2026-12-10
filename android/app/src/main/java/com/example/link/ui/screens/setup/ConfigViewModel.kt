@@ -138,7 +138,13 @@ class ConfigViewModel(
         pauseRefresh = viewModelScope.launch {
             val result = repository.getConfig()
             if (result is ConfigResult.Success) {
-                _state.update { it.copy(paused = result.config.profile.assistantPaused == true) }
+                _state.update {
+                    it.copy(
+                        paused = result.config.profile.assistantPaused == true,
+                        // Si se arrancó sin conexión, el panel todavía no tiene los servicios
+                        services = it.services.ifEmpty { result.config.services },
+                    )
+                }
             }
         }
     }

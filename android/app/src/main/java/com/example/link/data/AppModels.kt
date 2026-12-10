@@ -105,6 +105,27 @@ data class ImportantRequest(
     val important: Boolean,
 )
 
+// ---- Actividad (/app/activity) ----
+
+@Serializable
+data class ActivityEvent(
+    val tool: String,
+    val status: String,
+    val description: String,
+    val timestamp: Long, // milisegundos desde epoch
+)
+
+@Serializable
+data class TodayCounts(val consultas: Int = 0, val bloqueadas: Int = 0)
+
+@Serializable
+data class ActivityPage(
+    override val type: ReplyType = ReplyType.RESULT,
+    override val reply: String = "",
+    val events: List<ActivityEvent> = emptyList(),
+    val today: TodayCounts = TodayCounts(),
+) : ApiResponse
+
 sealed interface ApiResult<out T> {
     data class Success<T>(val data: T) : ApiResult<T>
     data class Failure(val message: String, val errors: Map<String, String> = emptyMap()) : ApiResult<Nothing>

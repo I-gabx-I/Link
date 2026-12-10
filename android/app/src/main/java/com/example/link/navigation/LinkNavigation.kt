@@ -17,6 +17,7 @@ import com.example.link.ui.screens.assistant.AssistantScreen
 import com.example.link.ui.screens.assistant.AssistantViewModel
 import com.example.link.voice.AndroidSpeechEngine
 import com.example.link.voice.AndroidTextSpeaker
+import com.example.link.ui.screens.caregiver.ActivityViewModel
 import com.example.link.ui.screens.caregiver.DashboardScreen
 import com.example.link.ui.screens.caregiver.PauseAssistantScreen
 import com.example.link.ui.screens.caregiver.SettingsScreen
@@ -200,10 +201,25 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
             )
         }
         composable(Routes.Dashboard) {
-            RefreshPauseOnResume(config)
+            val activityViewModel: ActivityViewModel = viewModel { ActivityViewModel(app.repository) }
+            val activityState by activityViewModel.state.collectAsState()
+            val contactsState by contacts.state.collectAsState()
+            val refresh = {
+                config.refreshPause()
+                contacts.load()
+                activityViewModel.load()
+            }
+            LifecycleResumeEffect(Unit) {
+                refresh()
+                onPauseOrDispose {}
+            }
             DashboardScreen(
                 seniorName = seniorName,
                 paused = configState.paused,
+                activity = activityState,
+                contacts = contactsState,
+                services = configState.services,
+                onRefresh = refresh,
                 onSettings = { navController.navigateSingle(Routes.Settings) },
                 onPause = { navController.navigateSingle(Routes.Pause) },
                 onSeniorMode = { navController.navigateSingle(Routes.SeniorHome) }
@@ -305,7 +321,10 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
         }
         composable(Routes.SeniorHome) {
             RefreshPauseOnResume(config)
+            val contactsState by contacts.state.collectAsState()
+            LaunchedEffect(Unit) { contacts.load() }
             SeniorHomeScreen(
+                exampleContact = contactsState.important.firstOrNull()?.name,
                 name = configState.callName,
                 onListen = { navController.navigate(Routes.Listening) },
                 onWrite = { navController.navigate(Routes.Assistant) },

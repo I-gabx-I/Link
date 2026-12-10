@@ -163,3 +163,8 @@ async def app_contacts_update(body: ContactPatch, contact_id: str = CONTACT_ID, 
 @app.delete("/app/contacts/{contact_id}")
 async def app_contacts_delete(contact_id: str = CONTACT_ID, install_id: str | None = None, claims: dict = Depends(verify_token)):
     return await forward("DELETE", f"/contacts/{contact_id}", params={"internal_user_id": _user_id(claims, install_id)})
+
+
+@app.get("/app/activity")
+async def app_activity(limit: int = 10, install_id: str | None = None, claims: dict = Depends(verify_token)):
+    return await forward("GET", "/activity", params={"internal_user_id": _user_id(claims, install_id), "limit": limit})
