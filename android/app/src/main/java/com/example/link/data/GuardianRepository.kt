@@ -10,7 +10,7 @@ import io.ktor.client.plugins.timeout
 import io.ktor.client.request.forms.formData
 import io.ktor.client.request.forms.submitFormWithBinaryData
 import io.ktor.client.request.get
-import io.ktor.client.request.header
+import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.parameter
@@ -19,12 +19,16 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
 import kotlin.coroutines.cancellation.CancellationException
 
-class GuardianRepository(private val store: ConnectionStore) {
+class GuardianRepository(
+    private val store: ConnectionStore,
+    private val auth: AuthRepository,
+) {
 
     private val client = HttpClient(OkHttp) {
         expectSuccess = true
@@ -51,9 +55,9 @@ class GuardianRepository(private val store: ConnectionStore) {
         }
 
     suspend fun sendMessage(message: String): AssistantReply =
-        callBackend {
+        callBackend { token ->
             client.post("${store.baseUrl.trimEnd('/')}/app/message") {
-                header("X-App-Secret", store.appSecret)
+                bearerAuth(token)
                 contentType(ContentType.Application.Json)
                 setBody(AppMessageRequest(store.installId, message))
             }
@@ -61,9 +65,9 @@ class GuardianRepository(private val store: ConnectionStore) {
 
     // Importa un lote de contactos del teléfono (el Gateway admite hasta 200 por llamada)
     suspend fun importContacts(contacts: List<ImportedContact>): AssistantReply =
-        callBackend {
+        callBackend { token ->
             client.post("${store.baseUrl.trimEnd('/')}/app/contacts/import") {
-                header("X-App-Secret", store.appSecret)
+                bearerAuth(token)
                 contentType(ContentType.Application.Json)
                 setBody(ContactsImportRequest(store.installId, contacts))
             }
@@ -71,9 +75,9 @@ class GuardianRepository(private val store: ConnectionStore) {
 
     // Pregunta al asistente cuál de estos NOMBRES de PDF es el que la persona buscó. Nunca se envía contenido.
     suspend fun matchDocument(query: String, names: List<String>): AssistantReply =
-        callBackend {
+        callBackend { token ->
             client.post("${store.baseUrl.trimEnd('/')}/app/document/match") {
-                header("X-App-Secret", store.appSecret)
+                bearerAuth(token)
                 contentType(ContentType.Application.Json)
                 setBody(DocumentMatchRequest(store.installId, query, names))
             }
@@ -81,7 +85,7 @@ class GuardianRepository(private val store: ConnectionStore) {
 
     // Sube un PDF del teléfono para que el asistente responda una pregunta sobre él.
     suspend fun sendDocument(question: String, filename: String, bytes: ByteArray): AssistantReply =
-        callBackend {
+        callBackend { token ->
             client.submitFormWithBinaryData(
                 url = "${store.baseUrl.trimEnd('/')}/app/document",
                 formData = formData {
@@ -95,7 +99,7 @@ class GuardianRepository(private val store: ConnectionStore) {
                     })
                 }
             ) {
-                header("X-App-Secret", store.appSecret)
+                bearerAuth(token)
                 // Leer un PDF y consultar al LLM tarda más que un mensaje normal
                 timeout { requestTimeoutMillis = 100_000 }
             }
@@ -103,30 +107,45 @@ class GuardianRepository(private val store: ConnectionStore) {
 
     // Configuración del cuidador. El servidor es quien valida; la app solo muestra sus mensajes.
     suspend fun getConfig(): ConfigResult =
-        callConfig {
+        callConfig { token ->
             client.get("${store.baseUrl.trimEnd('/')}/app/config") {
-                header("X-App-Secret", store.appSecret)
+                bearerAuth(token)
                 parameter("install_id", store.installId)
             }
         }
 
     suspend fun saveConfig(profile: ProfileConfig, services: List<ServiceUpdate>): ConfigResult =
-        callConfig {
+        callConfig { token ->
             client.put("${store.baseUrl.trimEnd('/')}/app/config") {
-                header("X-App-Secret", store.appSecret)
+                bearerAuth(token)
                 contentType(ContentType.Application.Json)
                 setBody(ConfigUpdateRequest(store.installId, profile, services))
             }
         }
 
-    private suspend fun callConfig(request: suspend () -> HttpResponse): ConfigResult =
+    // Un 401 puede ser un token viejo: se pide uno nuevo y se reintenta una sola vez
+    private suspend fun authorized(request: suspend (String) -> HttpResponse): HttpResponse {
         try {
-            ConfigResult.Success(request().body())
+            return request(auth.idToken(forceRefresh = false))
+        } catch (e: ClientRequestException) {
+            if (e.response.status != HttpStatusCode.Unauthorized) throw e
+        }
+        try {
+            return request(auth.idToken(forceRefresh = true))
+        } catch (e: ClientRequestException) {
+            if (e.response.status == HttpStatusCode.Unauthorized) auth.expireSession()
+            throw e
+        }
+    }
+
+    private suspend fun callConfig(request: suspend (String) -> HttpResponse): ConfigResult =
+        try {
+            ConfigResult.Success(authorized(request).body())
         } catch (e: CancellationException) {
             throw e
         } catch (e: ClientRequestException) {
             when (e.response.status.value) {
-                401 -> ConfigResult.Failure("La clave de conexión no es válida.")
+                401 -> ConfigResult.Failure(SESSION_EXPIRED_MESSAGE)
                 422 -> {
                     val body = runCatching { e.response.body<ValidationBody>() }.getOrDefault(ValidationBody())
                     ConfigResult.Invalid(body.reply.ifBlank { "Revisa los datos marcados." }, body.errors)
@@ -138,15 +157,15 @@ class GuardianRepository(private val store: ConnectionStore) {
         }
 
     // Unifica cómo se traducen los errores de red a una respuesta que la pantalla pueda mostrar.
-    private suspend fun callBackend(request: suspend () -> HttpResponse): AssistantReply =
+    private suspend fun callBackend(request: suspend (String) -> HttpResponse): AssistantReply =
         try {
-            request().body()
+            authorized(request).body()
         } catch (e: CancellationException) {
             throw e
         } catch (e: ClientRequestException) {
             val code = e.response.status.value
             if (code == 401) {
-                AssistantReply(ReplyType.ERROR, "La clave de conexión no es válida.")
+                AssistantReply(ReplyType.ERROR, SESSION_EXPIRED_MESSAGE)
             } else {
                 AssistantReply(ReplyType.ERROR, "El servidor rechazó la solicitud ($code).")
             }

@@ -9,6 +9,7 @@ import com.example.link.data.GuardianRepository
 import com.example.link.data.ProfileConfig
 import com.example.link.data.ServiceConfig
 import com.example.link.data.ServiceUpdate
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -76,6 +77,12 @@ class ConfigViewModel(
 
     private val _state = MutableStateFlow(ConfigUiState())
     val state: StateFlow<ConfigUiState> = _state.asStateFlow()
+
+    // Al cerrar sesión no puede quedar nada de la cuenta anterior, ni llegar respuestas pendientes
+    fun reset() {
+        viewModelScope.coroutineContext.cancelChildren()
+        _state.value = ConfigUiState()
+    }
 
     // Carga la configuración del servidor y reemplaza el borrador
     fun load() {

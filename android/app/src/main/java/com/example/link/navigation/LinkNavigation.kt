@@ -1,6 +1,7 @@
 package com.example.link.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -83,12 +84,20 @@ fun LinkApp(navController: NavHostController = rememberNavController()) {
     // Abre "Conexión del asistente" desde un error. Con retry = "config", al guardar una dirección que
     // responde se vuelve y se reintenta GET /app/config.
     val checkConnection: (String) -> Unit = { retry -> navController.navigate("connection/check/$retry") }
-    val logout = {
-        app.authRepository.signOut()
+    val goToLogin = {
+        config.reset()
         app.connectionStore.setupCompleted = false
         navController.navigate(Routes.Login) {
             popUpTo(navController.graph.id) { inclusive = true }
         }
+    }
+    val logout = {
+        app.authRepository.signOut()
+        goToLogin()
+    }
+    val sessionExpired by app.authRepository.sessionExpired.collectAsState()
+    LaunchedEffect(sessionExpired) {
+        if (sessionExpired) goToLogin()
     }
 
     NavHost(navController = navController, startDestination = startDestination) {

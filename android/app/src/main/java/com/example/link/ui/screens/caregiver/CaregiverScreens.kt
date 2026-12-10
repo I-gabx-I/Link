@@ -176,7 +176,7 @@ fun SettingsScreen(
         Spacer(Modifier.height(10.dp))
         SettingRow(LinkIconType.Lock, "Permisos", "Control antes de actuar", onPermissions)
         Spacer(Modifier.height(10.dp))
-        SettingRow(LinkIconType.Settings, "Conexión del asistente", "Dirección y clave del backend", onConnection)
+        SettingRow(LinkIconType.Settings, "Conexión del asistente", "Dirección del backend", onConnection)
         Spacer(Modifier.height(10.dp))
         SettingRow(LinkIconType.Lock, "Documentos", "Permite que la IA lea tus PDF", onDocuments)
         Spacer(Modifier.height(10.dp))

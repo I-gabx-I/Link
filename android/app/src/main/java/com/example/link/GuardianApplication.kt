@@ -25,8 +25,8 @@ class GuardianApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         connectionStore = ConnectionStore(this)
-        repository = GuardianRepository(connectionStore)
         authRepository = AuthRepository(this)
+        repository = GuardianRepository(connectionStore, authRepository)
         documentsStore = DocumentsStore(this)
         deviceActions = DeviceActions(this, documentsStore, repository)
         phoneContactsReader = PhoneContactsReader(this)

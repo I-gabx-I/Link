@@ -20,11 +20,16 @@ import com.google.firebase.auth.GoogleAuthProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+
+const val SESSION_EXPIRED_MESSAGE = "Tu sesión venció. Entrá de nuevo."
 
 class AuthRepository(
     context: Context,
@@ -33,8 +38,33 @@ class AuthRepository(
     private val credentialManager = CredentialManager.create(context.applicationContext)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    private val _sessionExpired = MutableStateFlow(false)
+    val sessionExpired: StateFlow<Boolean> = _sessionExpired.asStateFlow()
+
     val isSignedIn: Boolean
         get() = auth.currentUser != null
+
+    // El token solo viaja en el encabezado Authorization; nunca se registra
+    suspend fun idToken(forceRefresh: Boolean): String {
+        val user = auth.currentUser
+        if (user != null) {
+            try {
+                user.getIdToken(forceRefresh).await().token?.let { return it }
+            } catch (e: FirebaseAuthInvalidUserException) {
+                // Cuenta borrada o deshabilitada: cae en la sesion vencida
+            }
+        }
+        expireSession()
+        error(SESSION_EXPIRED_MESSAGE)
+    }
+
+    fun expireSession() {
+        _sessionExpired.value = true
+        signOut()
+    }
+
+    // La pantalla de login muestra el aviso una sola vez
+    fun consumeSessionExpired(): Boolean = _sessionExpired.value.also { _sessionExpired.value = false }
 
     suspend fun signIn(email: String, password: String): String? =
         runAuth { auth.signInWithEmailAndPassword(email.trim(), password).await() }

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.link.data.AuthRepository
+import com.example.link.data.SESSION_EXPIRED_MESSAGE
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,7 +22,9 @@ data class LoginUiState(
 
 class LoginViewModel(private val auth: AuthRepository) : ViewModel() {
 
-    private val _state = MutableStateFlow(LoginUiState())
+    private val _state = MutableStateFlow(
+        LoginUiState(error = if (auth.consumeSessionExpired()) SESSION_EXPIRED_MESSAGE else null)
+    )
     val state: StateFlow<LoginUiState> = _state.asStateFlow()
 
     fun onEmailChange(value: String) = _state.update { it.copy(email = value, error = null) }

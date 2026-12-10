@@ -1,7 +1,6 @@
 package com.example.link.data
 
 import android.content.Context
-import com.example.link.BuildConfig
 import java.util.UUID
 
 class ConnectionStore(context: Context) {
@@ -19,10 +18,6 @@ class ConnectionStore(context: Context) {
     var setupCompleted: Boolean
         get() = prefs.getBoolean(KEY_SETUP_COMPLETED, false)
         set(value) = prefs.edit().putBoolean(KEY_SETUP_COMPLETED, value).apply()
-
-    // TEMPORAL (P2): se elimina cuando el Gateway verifique tokens de Firebase.
-    val appSecret: String
-        get() = BuildConfig.APP_SECRET
 
     companion object {
         private const val KEY_INSTALL_ID = "install_id"
