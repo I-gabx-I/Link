@@ -89,7 +89,7 @@ fun ReturnShortcutScreen(shortcut: ReturnShortcut, onBack: () -> Unit) {
             LinkCard {
                 Text("Botón flotante", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    if (overlay) "Permiso concedido. Toca el escudo para regresar o mantenlo presionado para ocultarlo."
+                    if (overlay) "Arrastra el escudo para moverlo. Tócalo para regresar o mantenlo presionado para ocultarlo."
                     else "Permite que Android muestre el escudo encima de otras aplicaciones.",
                     modifier = Modifier.padding(vertical = 8.dp), color = LinkMuted,
                 )
