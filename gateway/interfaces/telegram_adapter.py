@@ -3,17 +3,20 @@ import httpx
 from telegram import Update, Bot
 from identity import resolve_user
 
-TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
+TOKEN = (os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
 ORCHESTRATOR_URL = os.getenv("ORCHESTRATOR_URL", "http://orchestrator:8001")
 
-bot = Bot(token=TOKEN)
+bot = Bot(token=TOKEN) if TOKEN else None
 
 
-async def handle_update(data: dict):
+async def handle_update(data: dict) -> bool:
+    if bot is None:
+        return False
+
     update = Update.de_json(data, bot)
 
     if not (update.message and update.message.text):
-        return
+        return True
 
     user_message = update.message.text
     telegram_user_id = update.message.from_user.id
@@ -33,3 +36,4 @@ async def handle_update(data: dict):
         reply = f"Error hablando con el orquestador: {e}"
 
     await bot.send_message(chat_id=chat_id, text=reply)
+    return True

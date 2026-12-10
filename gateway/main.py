@@ -55,7 +55,8 @@ def health_check():
 @app.post("/webhook/telegram")
 async def telegram_webhook(request: Request):
     data = await request.json()
-    await handle_update(data)
+    if not await handle_update(data):
+        raise HTTPException(status_code=503, detail="Telegram is not configured")
     return {"ok": True}
 
 
