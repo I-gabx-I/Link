@@ -48,7 +48,7 @@ import com.example.link.ui.theme.LinkSurface
 private data class GameInfo(val title: String, val guide: String, val symbol: String, val tint: Color)
 
 private val games = linkedMapOf(
-    GameDestination.PUZZLE to GameInfo("Rompecabezas", "Desliza las piezas hacia el hueco para reconstruir el paisaje.", "⛰", Color(0xFFDDEBE3)),
+    GameDestination.PUZZLE to GameInfo("Rompecabezas", "Desliza las piezas hacia el espacio libre para reconstruir el paisaje.", "⛰", Color(0xFFDDEBE3)),
     GameDestination.WORD to GameInfo("Cinco letras", "Deduce la palabra con pistas para cada letra.", "Aa", Color(0xFFF7E8C4)),
     GameDestination.MERGE to GameInfo("Mosaicos dobles", "Combina fichas iguales para superar tu propia marca.", "2×", Color(0xFFDCEBEE)),
     GameDestination.MATCH to GameInfo("Combina colores", "Intercambia piezas y haz grupos de tres.", "✿", Color(0xFFF8DED5)),

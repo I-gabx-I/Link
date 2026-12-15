@@ -277,16 +277,34 @@ if ($TunnelUrl) {
 
     if (-not $finalUrl) {
         Write-Host ""
-        Write-Host "Ningun tunel quedo utilizable tras $maxAttempts intentos. Docker sigue arriba." -ForegroundColor Red
-        Write-Host "Opcion 1: corre 'cloudflared tunnel --url $gatewayLocalUrl' a mano, luego:" -ForegroundColor Yellow
-        Write-Host "  .\scripts\dev.ps1 -TunnelUrl https://esa-url.trycloudflare.com" -ForegroundColor Yellow
-        Write-Host "Opcion 2: espera unos minutos y corre este script de nuevo tal cual." -ForegroundColor Yellow
-        exit 1
+        Write-Host "Ningun tunel quedo utilizable tras $maxAttempts intentos." -ForegroundColor Yellow
+        # Respaldo: la app del telefono llega al gateway por cable USB (sin Telegram)
+        $adb = (Get-Command adb -ErrorAction SilentlyContinue).Source
+        if (-not $adb) { $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" }
+        $reverseOk = $false
+        if (Test-Path $adb) {
+            & $adb reverse tcp:8000 tcp:8000 *> $null
+            $reverseOk = ($LASTEXITCODE -eq 0)
+        }
+        if ($reverseOk) {
+            $usbOnly = $true
+            Write-Host "Modo cable: adb reverse tcp:8000 listo. En la app usa http://127.0.0.1:8000 (Telegram queda sin webhook)." -ForegroundColor Green
+        } else {
+            Write-Host "Tampoco hay telefono por cable (adb reverse fallo). Docker sigue arriba." -ForegroundColor Red
+            Write-Host "Opcion 1: corre 'cloudflared tunnel --url $gatewayLocalUrl' a mano, luego:" -ForegroundColor Yellow
+            Write-Host "  .\scripts\dev.ps1 -TunnelUrl https://esa-url.trycloudflare.com" -ForegroundColor Yellow
+            Write-Host "Opcion 2: espera unos minutos y corre este script de nuevo tal cual." -ForegroundColor Yellow
+            exit 1
+        }
     }
 }
 
-Write-Host "Registrando webhook..." -ForegroundColor Cyan
-Set-TelegramWebhook -Url $finalUrl | Out-Null
+if ($usbOnly) {
+    $finalUrl = "http://127.0.0.1:8000 (cable USB)"
+} else {
+    Write-Host "Registrando webhook..." -ForegroundColor Cyan
+    Set-TelegramWebhook -Url $finalUrl | Out-Null
+}
 
 Write-Host ""
 Write-Host "=====================================================" -ForegroundColor Green

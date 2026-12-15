@@ -68,7 +68,7 @@ internal fun SudokuGame() {
 
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(!more, { if (more) reset(false) }, label = { Text("Guiado") })
-        FilterChip(more, { if (!more) reset(true) }, label = { Text("Más huecos") })
+        FilterChip(more, { if (!more) reset(true) }, label = { Text("Más casillas vacías") })
     }
     GameStatus(when {
         won -> "¡Completaste el sudoku!"
