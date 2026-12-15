@@ -51,6 +51,9 @@ class AndroidSpeechEngine(context: Context) : SpeechEngine {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, LANGUAGE_TAG)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            // Espera más silencio antes de cortar; algunos teléfonos lo ignoran
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, SILENCE_MILLIS)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, SILENCE_MILLIS)
         }
         newRecognizer.startListening(intent)
     }
@@ -78,5 +81,6 @@ class AndroidSpeechEngine(context: Context) : SpeechEngine {
     companion object {
         // Español de Latinoamérica. Alternativa más local: "es-GT".
         private const val LANGUAGE_TAG = "es-419"
+        private const val SILENCE_MILLIS = 2500L
     }
 }

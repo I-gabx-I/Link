@@ -48,6 +48,17 @@ class GameBoardsTest {
     }
 
     @Test
+    fun gameKeywordsWorkAnywhereInThePhrase() {
+        assertEquals(GameDestination.SUDOKU, requestedGame("Estoy aburrido, quiero jugar sudoku"))
+        assertEquals(GameDestination.CATALOG, requestedGame("Me gustaría jugar un rato"))
+        assertEquals(GameDestination.SOLITAIRE, requestedGame("Ponme el solitario por favor"))
+        assertEquals(GameDestination.CATALOG, requestedGame("Estoy aburrida"))
+        assertNull(requestedGame("Quiero descargar un juego de sudoku"))
+        assertNull(requestedGame("Instala una aplicación de juegos"))
+        assertNull(requestedGame("Llama a María"))
+    }
+
+    @Test
     fun exactLettersUseUpDuplicatesBeforeOtherMatches() {
         assertEquals(
             listOf(LetterMark.ABSENT, LetterMark.EXACT, LetterMark.ELSEWHERE, LetterMark.ABSENT, LetterMark.EXACT),
